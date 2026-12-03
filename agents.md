@@ -127,9 +127,66 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
 
 ---
 
+### 階段 9：修復「Privateer 片頭動畫中 `unreachable` 崩潰」（Asyncify 白名單）
+
+#### 現象
+- `WCPRIV.iso`（Wing Commander: Privateer CD）安裝完成後執行 `PRIV`，片頭動畫播到約 **36 秒**時崩潰：`Uncaught RuntimeError: unreachable`。
+- 崩潰報告的關鍵行：`Asyncify.state: 2 (REWIND)`；堆疊末端是
+  `Normal_Loop` ← `DOSBOX_RunMachine` ← `CALLBACK_RunRealInt` ← `DOS_Shell::Execute` ← … ← `SHELL_Run` ← `BIOS::cb_bios_boot__func` ← `Normal_Loop`。
+
+#### 診斷（可重現）
+1. **Playwright 重現**：persistent profile 先跑一次安裝並 `myApp.saveDrive()`，之後每次只「Start Computer → `imgmount d WCPRIV.iso -t iso` → `c:` → `cd \privater` → `priv`」，約 1 分鐘即可重現。
+2. **wasm 反組譯**：`global 0` = `__stack_pointer`，`global 1` = `__asyncify_state`，`global 2` = asyncify data 指標。trap 落在 `Normal_Loop()` 函式尾端：
+   ```wat
+   global.get 1 ; i32.eqz ; if
+     local.get 4 ; i32.const 32 ; i32.add ; global.set 0   ;; 還原 sp
+     local.get 0 ; return
+   end
+   unreachable         ;; state != 0 時走到這裡
+   ```
+   這是 Asyncify 產生的 epilogue：**rewind 還沒回到 suspend 點就到了函式結尾**。
+3. **執行期計數**（攔截 `_asyncify_start/stop_unwind/rewind`）：`start_rewind` 比 `stop_rewind` **恰好多 1**；asyncify 資料棧峰值僅 776 / 4096 bytes → **不是溢位**。
+4. **比對 frame 內容**：正常 suspend 的 chain 固定 532 bytes；崩潰那次是 812 bytes，**多出 280 bytes**，正好等於
+   `DOS_Shell::Run(96) + ParseLine(56) + DoCommand(40) + Execute(32) + CALLBACK_RunRealInt(8) + Normal_Loop(48)` —— 也就是多了一整層「shell 執行 → 巢狀 CPU 迴圈」。緩衝區尾端完全相同，差異插入在中間，證明 **unwind 記下的呼叫鏈與 rewind 回放的呼叫鏈不一致**。
+
+#### 曾被證偽的假設（不要再走回頭路）
+- ❌ 「suspend 落在 C++ `try` 內」：把 `Normal_Loop()` 的 `try/catch` 全刪掉，**崩得更快**（1 秒）。
+- ❌ 「暫停迴圈的 `emscripten_sleep(100)` 被全域 `togglePauseRequested` 包住」：拿掉後仍崩，只是時間從 2 秒變成 98 秒。
+- ❌ 「只讓最外層 `Normal_Loop` 讓出」：用 flag / 深度計數包住 `CALLBACK_RunReal*` 與 `paging.cpp` 的重入點——flag 會被其他 callback 分派重置；計數在例外路徑不平衡，反而讓主執行緒卡死。
+- ❌ 「JS 在 suspend 期間呼叫 wasm（MT-32 LCD 每 200ms 輪詢）造成重入」：關掉輪詢後照樣崩。
+
+#### 真正根因
+`code/Makefile` 原本帶
+```
+-sASYNCIFY_WHITELIST=@asyncify.txt
+```
+`asyncify.txt` 是手工維護的 about-list（約 178 個函式）。**Asyncify 只對清單內的函式插樁**；Privateer 的路徑會進入清單未涵蓋／匹配不到的 frame（如 `DOS_Shell::Execute → CALLBACK_RunRealInt → DOSBOX_RunMachine → Normal_Loop` 的巢狀組合）。於是 unwind 記錄的 frame 數量隨執行路徑變化，rewind 的 call index 對不上目前堆疊 → binaryen 的 `unreachable` 被觸發，`Asyncify.state` 卡在 2。
+
+#### 修補（唯一必要的一行）
+- **`code/Makefile`：移除 `-sASYNCIFY_WHITELIST=@asyncify.txt`**，讓 Binaryen 對完整可達呼叫圖插樁。代價：`main.wasm` 由 13.1 MB 增到 16.3 MB。
+- **`code/Makefile`：最終連結由 `emcc` 改為 `em++`**。Emscripten 6.x 的 `emcc` 不再為這種混合 C/C++ 專案自動連結 libc++（`operator new` 等 undefined symbol）；`em++` 在 WSL 也同樣可用。
+- **C++ 原始碼全部維持 git HEAD**（先前那些 `dosbox.cpp` / `shell.cpp` / `callback.cpp` 的推測性修改已全部還原，不要再套用）。
+
+#### 驗證
+在 Windows `C://dev//emsdk`（Emscripten 6.0.13）執行 `make clean && make -j8`，以 `.workbuddy-ai/tmp/run4.js` 連跑 **4 次 × 140 秒**：全部 `NO CRASH`，結尾畫面是 Privateer 主選單（片頭動畫正常播完）。
+
+**完整路徑驗證（使用者實際情境）**：`.workbuddy-ai/tmp/wcdrive.js`（交互式 driver + persistent profile）跑完整流程：installer 選 **General MIDI** → `Install Complete!` → `saveDrive()` → `priv` → intro 播到主選單 → 按 `n`（KBD_n=35）選 NEW → 輸入 name/callsign → Launch → 進遊戲駕駛艙。全程每個檢查點 `Asyncify.state == 0`、`__crashLog` 無 unreachable、遊戲內再跑 150 秒畫面持續更新無凍結。MT-32 確認有出聲：`mididevice=mt32`、ROM 已寫入 FS、`_neilGetAudioWritePosition` 持續增加；GM 模式不送 MT-32 LCD sysex，LCD 文字空是正常，不是沒音樂。也就是說使用者回報的「選 General MIDI、intro 播一半當機」在移除白名單後已消失。
+
+測試用 `.workbuddy-ai/tmp/run4.js`；需要 frame 層級資料時可先用 `.workbuddy-ai/tmp/patchjs.py` 對 `dist/main.js` 注入 `Module.__aw` / `Module.__Asyncify` / `Module.__impCalls` 診斷（**重新 make 會覆蓋，正式產物不含這些**）。
+
+#### 鐵則（未來改動必守）
+- **絕對不要再手動維護 Asyncify 白名單**。`asyncify.txt` 保留在 repo 裡僅供參考，不得加回 `-sASYNCIFY_WHITELIST`。
+- 新增 `emscripten_sleep()` / `asyncify_sleep()` 前，確認它外層的 cond 是 Asyncify 會保存的狀態（區域變數），不是全域旗標或計數器。
+- 切換工具鏈／EH 模型（native wasm EH ↔ legacy EH）時必須 `make clean`，混用舊 `.o` 會出現 `_Unwind_CallPersonality` undefined。
+- `dist/main.wasm` 必須比 `code/src/*.cpp`、`code/Makefile` 新，否則修改等於沒做。
+
+---
+
 ## 📈 現有專案架構與維護建議
 
-- **WSL 編譯**：後續若需修改 C++ 代碼，應在 WSL 下載入 `emsdk 3.1.49` 的 `emsdk_env.sh`，並於 `code/` 目錄下執行 `make` 進行編譯。每次修改 C++ 後務必執行 `make clean && make` 以避免增量編譯造成的 function table 偏移。
+- **編譯**：Windows 可用 `C://dev//emsdk`（Emscripten 6.0.13，`em++` 連結）；WSL 則用 `emsdk 3.1.49`。於 `code/` 目錄執行 `make clean && make -j8`。每次修改 C++ 後務必執行 `make clean && make` 以避免增量編譯造成的 function table 偏移。
 - **音訊緩衝與效能**：若後續遇到更複雜的 3D 遊戲音訊延遲，可適度調整 `dist/script.js` 中的 `AUDIOBUFFSIZE`，但以 `4096` 為最佳效能平衡點。
 - **cwrap 綁定注意事項**：新增或修改 `EMSCRIPTEN_KEEPALIVE` 函式後，必須同步更新 `script.js` 中對應的 `Module.cwrap` 型別列表，並確保參數數量與型別和 C++ 簽名完全一致。
 - **MT-32 ROM 管理**：ROM 檔案（`MT32_CONTROL.ROM`、`MT32_PCM.ROM`）不應提交至 Git 倉庫。本地使用 `run.bat` 自動下載，線上部署透過 GitHub Actions 自動下載。
+- **Asyncify 白名單**：見階段 9。`code/Makefile` 不得加回 `-sASYNCIFY_WHITELIST`；少了 frame 的呼叫鏈會讓 rewind 以 `Asyncify.state == 2` 觸發 `unreachable`，而且常常要跑幾十秒才爆。
+- **驗證流程**：C++ 改動必須重新編譯 `dist/main.wasm` 才會生效；請以檔案時間戳確認（`dist/main.wasm` 必須比 `code/src/*.cpp` 新），否則會誤以為「修了沒用」。

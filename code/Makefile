@@ -316,7 +316,7 @@ all: main.js
 
 main.js: $(FILES)
 	$(file >files.txt,$(FILES))
-	emcc -o $@ @files.txt \
+	em++ -o $@ @files.txt \
 	-w \
 	-Werror=return-type \
 	-fsigned-char \
@@ -368,8 +368,14 @@ main.js: $(FILES)
 	-sUSE_ZLIB=1 \
 	-sUSE_SDL=2 \
 	-sASYNCIFY=1 \
-	"-sASYNCIFY_IMPORTS=['syncSleep']" \
-	-sASYNCIFY_WHITELIST=@asyncify.txt
+	"-sASYNCIFY_IMPORTS=['syncSleep']"
+# NO ASYNCIFY_WHITELIST here on purpose.
+# A hand-maintained only-list (asyncify.txt) misses frames that appear only
+# in nested CPU loops (DOS_Shell::Execute -> CALLBACK_RunRealInt ->
+# DOSBOX_RunMachine -> Normal_Loop).  Asyncify then records a call chain of
+# variable length, and REWIND cannot replay it: wasm traps with
+# "RuntimeError: unreachable" while Asyncify.state == 2.  Let Binaryen
+# instrument the whole reachable call graph instead.  See agents.md 階段 9.
 
 
 %.o : %.cpp

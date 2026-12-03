@@ -1357,7 +1357,25 @@ class MyClass {
         if (
             !message.includes('user has exited the lock')
         ) {
+            var self = this;
+            // Capture the report NOW (Asyncify.state is most accurate at the crash moment).
+            try { self.crashReport = this.captureCrashReport(message); }
+            catch (e) { self.crashReport = 'report error: ' + e; console.error('captureCrashReport failed', e); }
+            // Set lblError FIRST: the panel (including the <pre id=crash-pre>) is built by
+            // rivets via rv-if only AFTER lblError is set, so it must exist before we fill it.
             this.rivetsData.lblError = message;
+            // The <pre id=crash-pre> is inside an rv-if div, so rivets (de)serializes it
+            // in response to lblError. Fill it, retrying a few frames to be safe.
+            var fillPre = function (tries) {
+                var pre = document.getElementById('crash-pre');
+                if (pre && pre.textContent === 'No crash report captured.') {
+                    pre.textContent = self.crashReport || '(no report captured)';
+                    return;
+                }
+                if ((tries || 0) < 10) requestAnimationFrame(function () { fillPre((tries || 0) + 1); });
+            };
+            fillPre();
+            requestAnimationFrame(function () { fillPre(1); });
         }
     }
 
@@ -2741,6 +2759,90 @@ class MyClass {
 
 let myClass = new MyClass();
 window["myApp"] = myClass; //so that I can reference from EM_ASM
+
+// ---------------------------------------------------------------------------
+// Crash diagnostics (item 2): capture a copyable report on every crash path.
+// Includes the Asyncify state at crash time (state != 0 => Asyncify/exception
+// interaction, the suspected root cause) plus the last N emulator/console lines.
+// ---------------------------------------------------------------------------
+window.__crashLog = [];
+(function () {
+    var KEEP = 80;
+    function fmt(a) {
+        if (a instanceof Error) return a.name + ': ' + a.message + (a.stack ? '\n' + a.stack : '');
+        if (typeof a === 'object' && a !== null) { try { return JSON.stringify(a); } catch (e) { return String(a); } }
+        return String(a);
+    }
+    function push(level, args) {
+        try {
+            var line = '[' + level + '] ' + Array.prototype.map.call(args, fmt).join(' ');
+            window.__crashLog.push(new Date().toISOString().substr(11, 12) + ' ' + line);
+            if (window.__crashLog.length > KEEP) window.__crashLog.shift();
+        } catch (e) { }
+    }
+    ['log', 'info', 'warn', 'error'].forEach(function (lv) {
+        var orig = console[lv].bind(console);
+        console[lv] = function () { push(lv, arguments); return orig.apply(null, arguments); };
+    });
+})();
+
+myClass.crashReport = '';
+myClass.captureCrashReport = function (messageHTML) {
+    var L = [];
+    L.push('=== DOS Wasm X crash report ===');
+    L.push('time: ' + new Date().toISOString());
+    // Asyncify state is the key signal: 0=NORMAL, 1=UNWINDING, 2=REWIND, 3=SUSPENDED
+    try {
+        var A = (typeof Asyncify !== 'undefined') ? Asyncify : (window.Asyncify || null);
+        if (A && typeof A.state !== 'undefined') {
+            var names = { 0: 'NORMAL', 1: 'UNWINDING', 2: 'REWIND', 3: 'SUSPENDED', 4: 'SUSPENDED_DONE' };
+            L.push('Asyncify.state: ' + A.state + ' (' + (names[A.state] || '?') + ')  <-- NON-NORMAL at crash = Asyncify/exception interaction');
+            if (A.exportCallStack && A.exportCallStack.length) {
+                L.push('Asyncify.exportCallStack (top 15):');
+                for (var i = 0; i < Math.min(15, A.exportCallStack.length); i++) L.push('  ' + i + ': ' + A.exportCallStack[i]);
+            }
+        } else { L.push('Asyncify: not accessible'); }
+    } catch (e) { L.push('Asyncify: error reading (' + e + ')'); }
+    var m = String(messageHTML || '');
+    var cls = 'unknown';
+    if (/unreachable/i.test(m)) cls = 'WASM UNREACHABLE TRAP';
+    else if (/signature mismatch/i.test(m)) cls = 'FUNCTION SIGNATURE MISMATCH (dynCall)';
+    else if (/null function/i.test(m)) cls = 'NULL FUNCTION / CALL TABLE';
+    else if (/out of (memory|date range)|unable to allocate/i.test(m)) cls = 'MEMORY / HEAP (grow failure?)';
+    else if (/Asyncify/i.test(m)) cls = 'ASYNCIFY ERROR';
+    else if (/uncaught/i.test(m)) cls = 'UNCAUGHT (see below)';
+    L.push('classified: ' + cls);
+    L.push('message: ' + m.replace(/<br>/gi, '\n').replace(/<\/?pre>/gi, ''));
+    if (window.__crashLog && window.__crashLog.length) {
+        L.push('--- last ' + Math.min(40, window.__crashLog.length) + ' console lines ---');
+        window.__crashLog.slice(-40).forEach(function (l) { L.push(l); });
+    }
+    return L.join('\n');
+};
+
+myClass.copyCrashReport = function () {
+    var text = myClass.crashReport || '(no report captured)';
+    function fallback() {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { }
+        document.body.removeChild(ta);
+        myClass._flashCopyBtn(ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { myClass._flashCopyBtn(true); }, fallback);
+    } else { fallback(); }
+};
+
+myClass._flashCopyBtn = function (ok) {
+    var btn = document.getElementById('crash-copy-btn');
+    if (!btn) return;
+    var old = btn.innerHTML;
+    btn.innerHTML = ok ? 'Copied ✓' : 'Copy failed';
+    setTimeout(function () { btn.innerHTML = old; }, 1500);
+};
 
 // window["Module"] = {
 //     onRuntimeInitialized: myClass.initModule,

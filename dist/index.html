@@ -302,8 +302,20 @@
 
         <div style="display: none;" id="errorOuter">
             <div rv-if="data.lblError"
-                class="alert alert-danger mt-4" id="lblError" role="alert" 
+                class="alert alert-danger mt-4" id="lblError" role="alert"
                 rv-html="data.lblError">
+            </div>
+            <div rv-if="data.lblError" style="margin-top:8px;">
+                <a href="#" onclick="event.preventDefault(); var p=document.getElementById('crash-pre'); p.style.display = (p.style.display==='block'?'none':'block');"
+                   style="cursor:pointer; color:#7fd4ff; text-decoration:underline;">Show / hide crash diagnostics</a>
+                <pre id="crash-pre" style="display:none; max-height:280px; overflow:auto; text-align:left; background:#10161d; color:#cfe3f5; border:1px solid #2b3b4a; border-radius:6px; padding:10px; font-size:0.8rem; white-space:pre-wrap; word-break:break-word;">No crash report captured.</pre>
+                <div style="text-align:center; margin-top:10px;">
+                    <button class="btn btn-outline-light btn-sm" id="crash-copy-btn" onclick="myApp.copyCrashReport()">Copy crash report</button>
+                    <button class="btn btn-warning btn-lg" onclick="myApp.newRom()" style="margin-left:8px;">⟳ Restart Emulator</button>
+                    <div style="font-size:0.85rem; color:#999; margin-top:6px;">
+                        Copy the crash report (includes Asyncify.state) and share it to pinpoint the root cause. Drive changes not yet saved to the browser will be lost on restart.
+                    </div>
+                </div>
             </div>
         </div>
 
