@@ -1145,9 +1145,12 @@ class MyClass {
 
         if (!this.audioInited) {
             this.audioInited = true;
+            // Must match the rate SDL/mixer actually produces. Emscripten's SDL
+            // audio runs at 44100 here; using 48000 drained the ring buffer by
+            // ~8% every second and caused audible stuttering.
             this.audioContext = new AudioContext({
                 latencyHint: 'interactive',
-                sampleRate: 48000,
+                sampleRate: 44100,
             });
             this.gainNode = this.audioContext.createGain();
             this.gainNode.gain.value = 1;
@@ -1158,6 +1161,9 @@ class MyClass {
 
             this.audioWritePosition = 0;
             this.audioReadPosition = 0;
+            // Fractional read position (in samples) used by the latency
+            // governor in AudioProcessRecurring().
+            this.audioReadPos = 0;
             this.audioBackOffCounter = 0;
 
 
@@ -1198,51 +1204,84 @@ class MyClass {
             this.lastHeapLength = heaplength;
         }
 
-        var sampleRate = audioProcessingEvent.outputBuffer.sampleRate;
         let outputBuffer = audioProcessingEvent.outputBuffer;
         let outputData1 = outputBuffer.getChannelData(0);
         let outputData2 = outputBuffer.getChannelData(1);
+        let buf = this.audioBufferResampled;
 
         this.audioWritePosition = Module._neilGetAudioWritePosition();
 
+        // --- latency governor -------------------------------------------------
+        // The producer (SDL's own ScriptProcessor) and this consumer are two
+        // independent callbacks. Whenever the browser drops one of ours the read
+        // pointer falls behind permanently: nothing ever catches it up, so the
+        // queue grows until the producer wraps past us and the whole ring buffer
+        // (up to 0.7 s) is skipped in one go. That is the audible "jump in the
+        // middle of a track". Instead of throwing samples away, nudge the
+        // playback rate by a fraction of a percent and let it converge.
+        const RING = 64000;
+        const FRAMES = RING / 2;
+        const TARGET = 16384;   // ~186 ms of queued audio
+        const DEADBAND = 3000;  // no rate correction inside this window
+        let occ = this.audioWritePosition - Math.floor(this.audioReadPos);
+        if (occ < 0) occ += RING;
 
-        //the bytes are arranged L,R,L,R,etc.... for each speaker
-        for (let sample = 0; sample < AUDIOBUFFSIZE; sample++) {
-
-            if (this.audioWritePosition != this.audioReadPosition) {
-                outputData1[sample] = (this.audioBufferResampled[this.audioReadPosition] / 32768);
-                outputData2[sample] = (this.audioBufferResampled[this.audioReadPosition + 1] / 32768);
-
-                this.audioReadPosition += 2;
-
-                //wrap back around within the ring buffer
-                if (this.audioReadPosition == 64000) {
-                    this.audioReadPosition = 0;
-                }
-            }
-            else {
-                //if there's nothing to play then just play silence
-                outputData1[sample] = 0;
-                outputData2[sample] = 0;
-            }
-
+        // Last resort only: if the servo cannot keep up, resync deliberately
+        // instead of letting the producer lap us.
+        if (occ > RING - 4096) {
+            this.audioReadPos = (this.audioWritePosition - TARGET + RING) % RING;
+            occ = TARGET;
+            this.audioResyncs = (this.audioResyncs || 0) + 1;
         }
 
-        //calculate remaining audio in buffer
-        let audioBufferRemaining = 0;
-        let readPositionTemp = this.audioReadPosition;
-        let writePositionTemp = this.audioWritePosition;
-        for (let i = 0; i < 64000; i++) {
-            if (readPositionTemp != writePositionTemp) {
-                readPositionTemp += 2;
-                audioBufferRemaining += 2;
-
-                if (readPositionTemp == 64000) {
-                    readPositionTemp = 0;
-                }
-            }
+        let step = 1; // in frames per output frame
+        let err = occ - TARGET;
+        if (err > DEADBAND) {
+            step = 1 + Math.min(0.02, (err - DEADBAND) / 1800000);
+        } else if (err < -DEADBAND) {
+            step = 1 - Math.min(0.02, (-err - DEADBAND) / 1800000);
         }
 
+        let fpos = this.audioReadPos / 2; // position in stereo frames
+
+        // Never read past the producer. Anything we cannot serve from real data
+        // is emitted as silence -- reading ahead would replay stale ring contents
+        // as a burst of noise.
+        const availFrames = Math.max(0, ((occ - 2) / 2) | 0);
+        let nOut = AUDIOBUFFSIZE;
+        if (availFrames < nOut * step) {
+            nOut = Math.max(0, Math.floor(availFrames / step));
+            this.audioUnderruns = (this.audioUnderruns || 0) + 1;
+        }
+
+        //the bytes are arranged L,R,L,R,etc.... for each speaker.
+        //Fractional read position + linear interpolation is what lets the
+        //governor change the rate without clicking.
+        const INV = 1 / 32768;
+        for (let i = 0; i < nOut; i++) {
+            let n = fpos | 0;
+            let frac = fpos - n;
+            let n0 = n + n;
+            let n1 = n0 + 2;
+            if (n1 >= RING) n1 = 0;
+            let l0 = buf[n0], r0 = buf[n0 + 1];
+            let l1 = buf[n1], r1 = buf[n1 + 1];
+            outputData1[i] = (l0 + (l1 - l0) * frac) * INV;
+            outputData2[i] = (r0 + (r1 - r0) * frac) * INV;
+            fpos += step;
+            if (fpos >= FRAMES) fpos -= FRAMES;
+        }
+        for (let i = nOut; i < AUDIOBUFFSIZE; i++) {
+            outputData1[i] = 0;
+            outputData2[i] = 0;
+        }
+
+        this.audioReadPos = fpos * 2;
+        this.audioReadPosition = this.audioReadPos | 0;
+
+        let rem = this.audioWritePosition - this.audioReadPosition;
+        if (rem < 0) rem += RING;
+        this.audioBufferRemaining = rem;
     }
 
     countFPS() {

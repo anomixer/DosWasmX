@@ -9,6 +9,7 @@ This is a browser based DOS emulator designed around ease of use and stability. 
 Supports the following features -
 - Fully web based application - using web assembly
 - Roland MT-32 MIDI Audio Emulation (using Munt/mt32emu) with real-time LCD message display
+- **MT-32 Game Catalog** — browse 512 MT-32-compatible DOS games with descriptions, featured picks, one-click local/online import, EN/中文 UI, and light/dark themes ([details](#mt-32-game-catalog))
 - Save hard drive to the browser (512mb, 1 gig, or 2 gig options)
 - Automatic support for a variety of file formats (Iso, Zip, Bin, Cue, Img, 7z)
 - Customize RAM (32mb, 64mb, 128mb)
@@ -154,6 +155,19 @@ To enable MT-32 audio in games:
 3. **Local Development**: When running locally with `run.bat`, the script will automatically detect if the ROM files are missing and download them from [archive.org](https://archive.org/download/mame-versioned-roland-mt-32-and-cm-32l-rom-files/MT-32_v1.07_legacy_ROM_files.zip).
 4. **MT-32 LCD Display**: When a game sends MT-32 LCD messages (e.g., song titles or patch names), they are displayed in real-time next to the page header as `MT-32 LCD Messages: xxxxxxxxx`.
 5. **Performance Recommendation**: For the best audio quality and emulation speed, run the emulator in a **dedicated, independent browser tab**. Avoid running multiple active tabs with heavy tasks or playing audio simultaneously, to prevent resource competition that can cause audio stuttering.
+
+# MT-32 Game Catalog
+
+Click the **MT-32 Games** button on the start page to browse a catalog of **512 MT-32-compatible DOS games** (511 native MT-32 titles from the [VOGONS Wiki list](https://www.vogonswiki.com/index.php/List_of_MT-32-compatible_computer_games) plus Privateer, which uses General MIDI tracks routed through MT-32).
+
+Features:
+- Search, category filters (native / GM→MT-32 / New / Old / CM-Series / Intelligent Mode), sorting, and 33 featured picks with player-focused descriptions.
+- **Local file import**: pick a game, then choose your own ISO / ZIP / BIN+CUE to load it into the emulator. You must supply your own legally obtained game files — no game images are distributed here.
+- **Online source import**: 23 titles can be imported directly from the external ZIP library of [chinese-dos-games-web](https://github.com/anomixer/chinese-dos-games) via a CORS-enabled Cloudflare proxy. Please respect the original authors.
+- **MT-32 setup notes**: each importable title shows a compatibility hint — *ready to play* (green), *needs setup* (amber, e.g. a specific version or fanmade patch), or *limited support* (red, known distortion on New/Old MT-32). Two titles (Monkey Island 2, Indy Atlantis) get their documented `r` launch flag added automatically; the rest are not silently reconfigured, since their issues are version/patch related rather than a wrong sound setting.
+- EN / 中文 UI switch (top right) follows your browser language on first visit and remembers your choice.
+- Light / dark theme toggle that applies to both the main UI and the catalog.
+- GOG / Steam search links on each card for store descriptions and screenshots. MT-32 ROMs are **not** included; see the ROM setup instructions above.
 
 # Common DOS Commands
 

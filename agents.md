@@ -59,7 +59,7 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
 - **解決方案**：將 `AUDIOBUFFSIZE` 增加到 `4096`（約 85ms 的播放延遲時間，人耳幾乎無法察覺），為 Web Audio API 提供四倍的緩衝時間，順利消除了前台卡頓與爆音問題。
 
 #### 3. CPU Timing 平衡調度優化（強制 Yield）
-- **現象**：在高 CPU 週期或 `cpu:max` 模式下，模擬器長時間狂奔霸占主執行緒，導致 Web Audio 播送執行緒無暇執行（音訊緩衝區斷炊），進而造成 Adlib 與 MT-32 聲音斷續卡頓。
+- **現象**：在高 CPU 週期或 `cpu:max` 模式下，模擬器長時間狂奔霸佔主執行緒，導致 Web Audio 播送執行緒無暇執行（音訊緩衝區斷炊），進而造成 Adlib 與 MT-32 聲音斷續卡頓。
 - **解決方案**：在 `increaseticks()` 中引入時間差判定，若距離上一次 sleep 過去超過 10 毫秒，即強制執行一次 `asyncify_sleep(1, true)` 釋放執行緒，讓出控制權給瀏覽器事件循環，徹底防範音訊斷炊。
 
 ---
@@ -182,10 +182,96 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
 
 ---
 
+## 階段 10：MT-32 遊戲目錄（前端功能，未更動核心）
+
+需求：讓使用者從目錄點一款遊戲就直接帶入 DOS Wasm X 玩，並標示 MT-32 支援類型。
+
+#### 資料來源與分類
+- 權威清單：**VOGONS Wiki「List of MT-32-compatible computer games」**（維基百科 Roland MT-32 條目的外部連結）。抓原始 HTML 後解析 IBM PC compatibles 表格，得到 **703 列 / 511 款有 MT-32 家族支援標記**的遊戲。
+- 欄位：`im`（Intelligent Mode）、`cs`（CM-Series）、`nm`（MT-32 New）、`no`（MT-32 Old），另外保留原始 notes。
+- **WCPRIV 不在原生清單內**：它走 General MIDI 音軌，經 `mididevice=mt32` 由 MT-32 合成播放。故目錄另有 `cat: 'gm'` 分類，並把 WCPRIV 列為精選。
+- 產生器：`.workbuddy-ai/tmp/gen_mt32_js.py`（讀 `parse_mt32.py` 輸出的 JSON）→ `dist/mt32-games.js`（511 + 1 = 512 款，含 33 款精選中繼資料）。**重新產生用產生器，不要手改資料檔。**
+
+#### 實作（最小改動，`script.js` 一行都沒動）
+- `dist/mt32-catalog.js`：overlay 渲染、搜尋、分類/排序、分頁（每次 60 款）、「本地資源匯入」。
+- `dist/index.html`：啟動頁新增 `MT-32 Games` 按鈕、選中遊戲提示 banner、catalog overlay markup，並載入上面兩個新 JS。
+- **點擊即匯入的關鍵**：在真實 click handler 內呼叫既有 `myApp.uploadBrowse()`，因此瀏覽器仍允許檔案選擇器開啟；之後沿用既有 `uploadRom → LoadEmulator → autoexec` 流程。若遊戲日後有合法托管 URL，可擴充為直接呼叫 `loadRom()`，但目前刻意留空，不散佈遊戲影像。
+- 授權界線：目錄只放遊戲資訊與 MobyGames 搜尋連結，**不含遊戲影像、ROM 或盜版下載連結**；頁面明確提示自備合法檔案。
+
+#### 驗證
+- `.workbuddy-ai/tmp/test-catalog.js`（file:// 只測 UI）：512 款載入、搜尋 privateer 命中 1 款、點選後 banner 出現且 `#file-upload` 被 click 一次。
+- `.workbuddy-ai/tmp/test-catalog-e2e.js`（http://127.0.0.1:8100）：catalog → Privateer → 上傳 `WCPRIV.iso` → 模擬器自動啟動，到 `D:\>`，`Asyncify.state=0`、`lblError` 空、無 crash。測完已關閉測試伺服器。
+- 注意：上傳 ISO 後**不需要再按 Start Computer**（`beforeEmulatorStarted` 已自動變 false）；目錄提示文字仍寫「按 Start Computer」是相容舊流程的安全說明。
+
+#### 後續強化（同日）
+- **EN/中 切換**：overlay 右上角與啟動頁各有切換鈕，`localStorage['mt32catalog.lang']` 記憶選擇。所有 UI 字串集中在 `mt32-catalog.js` 的 `I18N`，`data-i18n` / `data-i18n-placeholder` 靜態元素由 `applyLang()` 更新；類型標籤另有 `GENRE_EN` 對照。
+- **玩家視角簡介**：從 Wikipedia MediaWiki 批次 API 抓 512 款 intro（`fetch_all_descs2.py`，東方 slow + resume + 429 backoff），產生 `dist/mt32-descs.js`。覆蓋：英文 357 / 中文 102；33 款精選由 `fix_featured_descs.py` 全數補上中文簡介並修正抓錯條目（例如 Wing Commander 誤抓空軍軍銜、KQ6 誤抓 KQ5）。VOGONS 的硬體技術備註改收進 `<details>`，不再是卡片主描述。
+- **網路資源匯入外部來源**：來源是 `C:\dev\chinese-dos-games-web` 的 `static/games/games.json`（1898 款，唯一實際下載源 `dos-bin.zczc.cz`），前端走 `https://cdg-stream-proxy.johantw.workers.dev/stream/<id>.zip?v=<sha前8>`。**CORS 實測正常（`Access-Control-Allow-Origin: *`），不需要 corsfix。**
+  - `gen_sources.py` 用中文別名表對應 **23 款**（國王密使 1/4/5/6、猴島 2、波斯王子 1/2、沙丘 2、銀河飛將 1/2/訓練營、印第安那瓊斯、警察故事 3、B-17、紅色男爵、太平洋王牌、SimCity 2000、X-Wing、Ultima VI/VII、Might & Magic III/IV/V）→ `dist/mt32-sources.js`。`name.en` 只有 42/1898，所以靠中文別名比對。
+  - `playRemote()` **不能碰 `#romselect`**（未登入時 rivets 已移除）。做法是重現 `loadRom()` 的步驟：`app.Run()` → 設 ASCII `rom_name`（`g.id + '.zip'`，避免中文檔名被 `sanitizeName()` 變成隨機數字目錄）→ `extractBaseName()` → 把外部庫的 `executable` 寫進 `configuration.startupScript` → `app.load_file(url)`。
+  - 實測：波斯王子由網路資源匯入後直接出現 Jordan Mechner 標題畫面，`Asyncify.state=0`、無錯誤。
+  - 授權：外部遊戲影像不由 DOS Wasm X 散佈，頁面與 agents.md 均註明尊重原作者。
+- **主畫面全面中文化**：`add_main_i18n2.py` 掃過 `dist/index.html` 全部可見文字（按鈕、提示、拖放區、CPU 選項、Advanced 下拉、Settings/Import/Export/Login Modal、crash 面板、mobile 按鈕），共 110 個 key 加 `data-i18n` / `data-i18n-placeholder`，翻譯集中在 `dist/mt32-i18n.js`（`gen_main_i18n2.py` 從原始英文自動產生 EN 值 + 手寫 ZH 值）。`mt32-catalog.js` 用 `Object.assign(EXTRA_I18N, CATALOG_I18N)` 合併，`applyLang()` 一次更新全部。
+  - **坑 1**：`importWarn` 原文塊內含 `rv-hide` / `rv-if` 子元素，`innerHTML` 翻譯會毀掉 rivets 綁定 → 拆成三個 `<span data-i18n>`，外層 rv-* 保留。
+  - **坑 2**：啟動頁的語言鈕在 `rv-if="data.beforeEmulatorStarted"` 裡，進模擬器後被移除就切不回英文 → 另加 fixed 右上角 `#mt32LangFloat`（`.lang-toggle`，z-index 4000），任何狀態都能切；最終只保留右上角固定鈕（`.lang-toggle` 唯一一個），主頁按鈕列與目錄左上角重複的都已移除；關閉鈕 `margin-right:72px` 讓開，實測兩者不重疊。`test-lang-buttons.js` 驗證 TOGGLE_COUNT=1、OVERLAP=false。
+  - **坑 3**：`CPU: { data.cpu }` 含 rivets 文字綁定，改成 `CPU<span data-i18n="cpuSep">: </span>{ data.cpu }`，只翻分隔符號，`{ data.cpu }` 保留。實測改 `rivetsData.cpu='max'` 後標籤仍更新。
+  - **坑 4**：`saveHint` 的 `data-i18n` 最初被加在 `<br>`（void element）上，`applyLang()` 用 `innerHTML` 改不到後面的兄弟文字節點 → 底部提示永遠英文（使用者截圖回饋）。正解：把標記移到包住整段文字的 `<span>`，前導 `<br>` 留在外面，外層 `rv-if` 保留。`test-save-hint.js` 驗證 ZH/EN/ZH 三輪皆正確。全域檢查已無 `data-i18n` 掛在 void element 上。
+  - 驗證：`test-main-i18n.js`（啟動前）、`test-main-i18n2.js`（啟動後 + Modal + 下拉）雙語來回皆通過。
+- **匯入按鈕文案與順序**：「一鍵匯入」→「網路資源匯入」、「選擇檔案並載入」→「本地資源匯入」（EN 同步為 `Online source import` / `Local file import`）；`subtitle`、`sourceNote2` 的舊詞也一起換，HTML 初始靜態文字與 i18n 字典都要改。卡片按鈕統一「本地 → 網路 → 資訊」由左到右，容器用 `gap:8px` 靠左對齊（不再用 `justify-content-between`），避免有無外部來源時本地鈕位置跳動。
+- **英文模式殘留中文**：`g.tip` 在 `mt32-games.js` 是寫死中文（33 款精選），新增 `TIPS_EN`（按 game id 對照）與 `tipOf(g)`，卡片與 selected banner 共用；tip 標籤冒號隨語系切全形/半形。遠端按鈕 tooltip 改用英文遊戲名而非 `src.name`（中文檔名）。`test-tip-i18n.js` / `test-button-order.js` 雙語驗證 EN 卡片 `chineseInCard=false`。
+- **字級可讀性**：卡片 badge（Native MT-32 / Intelligent / Featured 等）Bootstrap 預設只有 75%（約 10px），改為 `font-size:12px;padding:4px 8px;font-weight:600`；分類與排序下拉加 `font-size:15px`。`test-badge-size.js` 實測 badge 12px、下拉 15px。
+- **語言鈕被捲軸裁切**：`#mt32LangFloat` 原本 `right:12px`，Windows 傳統捲軸會蓋住右側 → 改 `right:36px`（遠離捲軸 15–17px 仍安全）。`test-lang-scrollbar.js` 實測 float 右緣 1052、關閉鈕右緣 988、無裁切無重疊。
+- **GitHub logo 移到右上角**：從 `<h1 id="header">` 移到 fixed 定位（`top:9px;right:116px;z-index:4000`，id `githubFloat`），落在主題鈕右邊、EN 左邊；目錄關閉鈕 `margin-right` 最終 156px 讓位。`test-github-pos.js` 實測 github/theme/EN/close 皆不重疊，標題列已無 logo。
+  - **坑**：原圖黑色，反色規則本來是 `.darkMode #header img { filter:invert(1); }`（亮色原圖、暗色反白）。剛移出 header 時失去規則，我誤加 inline `filter:invert(1)` 導致亮色主題白底白圖看不見（使用者截圖回饋）。正解：把 CSS 選擇器改成 `#header img, #githubFloat img`，logo 本身不加 inline filter，比照原本邏輯由 `.darkMode` 自動切。`test-github-theme.js` 實測 LIGHT filter=none / DARK filter=invert(1)，兩主題截圖皆清楚。
+- **右上角主題切換鈕**：GitHub logo 左邊新增 `#themeFloat`（fixed `top:8px;right:80px`），直接呼叫現成 `myApp.btnDarkMode()`，`script.js` 一行沒改。圖示 ☀（暗色時顯示，點了變亮）/ ☾（亮色時顯示）用 CSS `body:not(.darkMode) #themeFloat .theme-sun` 與 `body.darkMode #themeFloat .theme-moon` 自動切。關閉鈕 `margin-right` 再從 116 → 156px 讓位。
+  - **坑**：這兩條規則最初誤放在 `.darkMode { ... }` 巢狀區塊**內**，變成 `.darkMode body.darkMode ...` 永遠不命中（兩個圖示同時顯示）。必須放在 `.darkMode {}` 外面（第 82 行後）。`test-theme-toggle.js` 實測 INIT dark=true sun-only → click 亮 moon-only → click 暗 sun-only，四個右上角元素（theme/github/EN/close）皆不重疊。
+  - 最終排列（使用者要求）：GitHub logo（`right:116px`）→ 主題鈕（`right:80px`）→ EN（`right:36px`），關閉鈕 `margin-right:156px` 在最左讓位。只對調兩個 fixed 元素的 right 值即可，其餘邏輯不變。
+- **初始語言照瀏覽器**：`dist/mt32-catalog.js` 的 `detectLang()` 順序 — ① `localStorage['mt32catalog.lang']` 有記過就用（zh/en），② 否則看 `navigator.languages[0]` / `navigator.language`，`zh*` 開頭 → 中文，③ 其他語言或 navigator 拿不到 → 英文（使用者明確指定 fallback 英文，不再是原本的寫死 zh）。`test-lang-detect.js` 驗證 zh-TW/zh-CN→中文、en/fr/ja→英文、記憶優先、no-navigator→英文，8 情境全對。
+- **目錄跟著主題切換**：原本 catalog overlay 與卡片全部寫死暗色（`#0d1117`/`#161b22`/`#e6edf3`），切亮色主題時目錄仍是暗的（使用者發現）。解法：在 `index.html` 的 `<style>` 定義 `--cat-*` CSS 變數兩組（`:root` 亮色 / `body.darkMode` 暗色：bg/fg/card-bg/card-border/muted/faint/title/link/tip/alert-bg），把 HTML 與 `mt32-catalog.js` 卡片渲染的寫死顏色全換成 `var(--cat-*)`。這樣跟 `btnDarkMode()` 的 class 切換連動，`script.js` 不用改。關閉鈕最終改成 `btn btn-cat-close`（class 設 `color:var(--cat-fg)`、`background:transparent`、`border:1px solid var(--cat-card-border)`）。`test-catalog-theme.js` 實測 DARK/LIGHT/DARK2 三輪 all bg/fg/card/title/alert/count 皆正確，截圖亮色清楚可讀。
+  - **坑**：只加 inline `color/border` 不夠 — Bootstrap `.btn` 預設 `background:#f0f0f0`，暗色下變「白底白字」（使用者截圖回饋，我第一次驗證只查 color/border 沒查 background 才漏掉）。正解：改用 `btn-cat-close` class，CSS 明確設 `background:transparent` 並涵蓋 `:hover/:focus/:active`，避免 Bootstrap 狀態樣式覆蓋。實測兩主題 bg 皆 `rgba(0,0,0,0)`。
+- **可匯入遊戲的 MT-32 設定指引**：使用者指出網路資源匯入的遊戲多數音效設定是 SoundBlaster/AdLib 而非 MT-32，討論後採「分層提示 + 少量自動」而非全自動跑 setup（原因：外部庫 1898 款僅 3 款有 setup 執行檔、這 23 款全無；且多數問題是版本/patch/硬體型號，非設定）。
+  - `dist/mt32-hints.js`（`window.MT32_HINTS`）：23 款逐一分級 `ok`（4 款，可直接玩）/ `manual`（6 款，需特定版本或 patch）/ `limited`（13 款，New 或 Old MT-32 有已知失真），中英玩家提示各一，`args` 欄位只給兩款命令列可切換的（Monkey Island 2、Indy Atlantis → `r`）。
+  - `mt32-catalog.js` 的 `hintHtml(g)`：只在有外部來源的卡片顯示，放在 `<details>` 外（玩家一進來就看到），左側 3px 色條 + 色碼標籤（綠 `#3fb950` / 黃 `#d29922` / 紅 `#f85149`）。
+  - `playRemote()` 自動把 `args` 接在執行檔後（`monkey2 r`、`atlantis r`），寫進 `startupScript`；其餘 21 款不自動改設定，只給提示。
+  - 選檔 banner 也附上同一段提示。`test-mt32-hints.js` 驗證三級色碼、中英雙語、提示在 details 外、只有兩款有 args。
+  - 按鈕圖示：本地匯入用資料夾 SVG（`ICON_FOLDER`）、網路匯入用地球 SVG（`ICON_GLOBE`，circle + 經緯 ellipse + 赤道線），皆 `fill/stroke:currentColor` 隨按鈕文字色走，深淺主題都正確；取代原本的 ▶ / ⇩ 字元。
+  - **坑**：三顆按鈕（本地／網路／資訊）在窄卡片會超出邊界（使用者截圖：Indiana Jones 的 Info 被擠到卡片外）。容器原本 `d-flex ... gap:8px` 不換行 → 加 `flex-wrap`，寬度不足時整顆按鈕換行。多寬度實測（1440/1088/900/760）`overflowing` 皆 0。
+- **GOG / Steam 簡介評估（使用者提議）**：API 可抓（`https://catalog.gog.com/v1/catalog?query=like:<title>` 找 id → `https://api.gog.com/products/<id>?expand=description` 拿 HTML 描述；Steam `storesearch` + `appdetails?l=schinese` 拿中文）。但**不適合自動帶入**：GOG 以《Prince of Persia》為例商品名是 DOS 原版、desc 卻是 2008 remake 的 Elika 劇情；60 款缺 Wikipedia 條目的遊戲做嚴格同名比對只命中 2 款。改為在每張卡片附上 **GOG / Steam 搜尋連結**（`https://www.gog.com/en/games?query=...`、`https://store.steampowered.com/search/?term=...`，均已實測 200），讓玩家自行看商店介紹與截圖；簡介仍以 Wikipedia + 精選手寫中文為主。
+
+- **MT-32 音樂斷斷續續（根因：取樣率不匹配）**：使用者回報 MT-32 播放「音樂有點斷斷續續、不夠流暢」。追查後找到兩個真實缺陷。
+  - **主因**：`initAudio()` 用 `new AudioContext({ sampleRate: 48000 })`，但 Emscripten SDL 開音訊裝置時實際拿到 **44100**，`mixer.cpp:1272` 的 `mixer.freq=(unsigned int)obtained.freq` 又把設定值覆蓋成 44100。於是 SDL 那層 callback 每秒只生產 **88,200** 個取樣，專案的 ScriptProcessor 卻每秒要 **96,000** 個 → 環形緩衝區每秒被掏空 **8.16%**，大約每 1.2 秒必定 underrun 一次。改成 `sampleRate: 44100` 後生產/消費完全對齊。
+  - **次因**：`AudioProcessRecurring()` 每次 callback 都跑一個 **64,000 次**的迴圈去算 `audioBufferRemaining`，而該值從未被任何程式碼讀取（每 callback 約 0.2ms，10.7 次/秒 ≈ 每秒 68 萬次空轉）。而這條迴圈跑的正是「音訊 callback 所依賴的主執行緒」。改為 O(1) 的環形差值（`(write - read + 64000) % 64000`），並存到 `this.audioBufferRemaining` 方便除錯。
+  - **架構**：SDL 自己的 ScriptProcessor（buffer 1024，43.07 次/秒）跑 `MIXER_CallBack`，把混音結果寫進 `resampled_out_buf[64000]`，同時對 `stream` 寫 0（真正的輸出交給 JS 讀）。專案的 ScriptProcessor（`AUDIOBUFFSIZE=4096`，10.77 次/秒）再從同一 ring buffer 讀出來送 gainNode。兩層都在主執行緒，時間軸一不對齊就是破音。
+  - **修復前後（Privateer / WCPRIV.iso，各 100 秒）**：生產 88,255 → 88,312（期望 88,200）；消費 60,457 → 87,686；underrun callback 比例 5.7% → **0%（0/1,080）**；callback 頻率 7.05~8.04 次/秒 → 穩定 10.7~10.8 次/秒（期望 10.77）。
+  - **量測陷阱（很重要，否則會得到完全錯誤的結論）**：Chrome 對「被遮蔽/離螢幕」的視窗會把 `requestAnimationFrame` 節流到 **1 fps**，連帶讓 `AudioContext` 時鐘只跑 0.69×、ScriptProcessor callback 掉到 8 次/秒。第一輪 headless 與 `--window-position=-2400,-2400` 的 headful 量測全部踩到這個坑（`rafP50=1000.4ms`、`audioClockRatio=0.69`）。正確做法是加 `--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion` 並用可見視窗；健康的基準是 `rafP50≈15.1ms`、`audioClockRatio≈1.0001`。
+  - **排除項**：純環境下 `createScriptProcessor(4096)` 在 44100 的 callback 頻率是 10.97 次/秒（期望 10.77，ratio 1.02），即使主執行緒忙 8ms 也不掉 → 掉 callback 不是 Chrome 對 ScriptProcessor 的先天限制，而是取樣率不匹配造成的 buffer 掏空。
+  - **殘留特性 → 已於同日修正（見下節「播放中突然跳針」）**：穩態下 ring buffer 佔用率原本會爬到 34,000~55,000 個取樣（≈0.4~0.6 秒延遲），且沒有上限保護。
+- **播放中突然跳針（根因：環形緩衝區被生產端繞過）**：使用者回報 Budokan、Loom 等 title「音樂播放到一半會突然跳掉一小段」。
+  - **機制**：生產端（SDL 的 ScriptProcessor）與消費端（本專案的 ScriptProcessor）是兩個各自獨立的 callback。只要瀏覽器漏掉一次消費端 callback，讀取指標就**永久落後**——原本的程式碼沒有任何機制把它追回來。於是佇列單向累積，等生產端繞過讀取指標（lap）時，**整個環形緩衝區最多 0.7 秒的音訊被一次丟掉**，聽起來就是「跳掉一小段」。實測軌跡：佔用率 15,000 → 54,236 只用 36 秒，然後 `from 55278 to 0`（wrap 繞過）→ 一次丟掉約 0.6 秒。
+  - **修法（`AudioProcessRecurring`，純 JS，不需重編 wasm）**：加入延遲伺服器 + 分數讀取位置。
+    ① 目標佔用率 `TARGET=16384`（≈186ms）、死區 `DEADBAND=3000`：誤差在死區內 `step=1`，播放**位元級不變**（單元測試驗證 `maxErr=0`）。
+    ② 誤差超出死區時把 `step` 微調 `1 ± min(0.02, (|err|-DEADBAND)/1800000)`，用**線性插值**改變播放速率，而不是丟樣本——所以是聽不出來的極輕微音高偏移，不是爆音。
+    ③ 最後防線：佔用率 > 60,000 時才強制 resync 到 TARGET（`audioResyncs` 計數，實測全程 **0 次**）。
+  - **實測（150 秒，WCPRIV）**：佔用率穩定在 15,216~23,816（**不再接近 64,000**）、`resyncs=0`、`underruns` 固定 3（全在開機瞬間）、callback 10.73 次/秒。Budokan 90 秒同樣穩定在 9,000~17,000。
+  - **效能**：插值迴圈每 callback 平均 **0.03ms**（214 次共 7ms），比修正前那段 64,000 次空轉迴圈的 0.2ms 還快。
+  - **單元測試** `.workbuddy-ai/tmp/test-resampler.js`（8/8 通過）：`step=1` 位元級相等、`step=1.01/0.99` 波形連續（最大跳幅低於正弦斜率上限）、環形接縫連續、DC 訊號不因插值失真。
+  - **端到端驗證（真實音訊，Budokan，同機同片 A/B）**：關鍵前提是遊戲要真的啟動——`sendDosCommands` 會把**反斜線吃掉**（`cd \budokan\budokan` 在畫面上變成 `cd BUDOKA`），先前用絕對路徑的測試其實全是靜音。改用相對路徑：`c:\ncd budokan\nrun\n`（`RUN.BAT` = `budo mt32`）、Loom 是 `cd loom` 兩次（解壓後多一層 `C:\LOOM\LOOM\`）。
+    | | 修正前 | 修正後 |
+    |---|---|---|
+    | 佔用率 P50（每 15 秒） | 30250 → 34484 → 40698 → 44592 → 48742 → **52786** | 17554 → 16307 → 16034 → 15581 → 16679 → **17564** |
+    | 趨勢 | 單向爬升 ≈300 取樣/秒，外推約 127 秒繞過 64000 | 鎖在 TARGET 16384 附近 |
+    | resyncs / jumps | — | **0 / 0** |
+    | 150 秒延長 | — | P50 16260~17940、min 13335 / max 19781、resyncs=0、jumps=0、rafP50=15.1、clock=1.0 |
+    `rms≈0.17`、`peak≈0.8` 確認音樂確實在播，不是靜音下的假陽性。
+  - **坑**：接縫測試一開始失敗（maxJump 0.608）—— 是**測試本身錯**，440 Hz 在 32000 格環形裡不是整數週期（319.27 個），接縫處的斷差來自測試資料。改用 `44100*1000/32000 = 1378.125 Hz`（剛好 1000 個週期）後通過。寫環形緩衝區測試時務必用整數週期的訊號。
+
+---
+
+
 ## 📈 現有專案架構與維護建議
 
 - **編譯**：Windows 可用 `C://dev//emsdk`（Emscripten 6.0.13，`em++` 連結）；WSL 則用 `emsdk 3.1.49`。於 `code/` 目錄執行 `make clean && make -j8`。每次修改 C++ 後務必執行 `make clean && make` 以避免增量編譯造成的 function table 偏移。
-- **音訊緩衝與效能**：若後續遇到更複雜的 3D 遊戲音訊延遲，可適度調整 `dist/script.js` 中的 `AUDIOBUFFSIZE`，但以 `4096` 為最佳效能平衡點。
+- **音訊緩衝與效能**：若後續遇到更複雜的 3D 遊戲音訊延遲，可適度調整 `dist/script.js` 中的 `AUDIOBUFFSIZE`，但以 `4096` 為最佳效能平衡點。**`AudioContext` 的 `sampleRate` 必須是 44100**，與 SDL 實際取得的裝置取樣率一致；改成 48000 會讓消費端比生產端快 8.16%，環形緩衝區每秒被掏空，音樂必定斷續（見階段 10）。
 - **cwrap 綁定注意事項**：新增或修改 `EMSCRIPTEN_KEEPALIVE` 函式後，必須同步更新 `script.js` 中對應的 `Module.cwrap` 型別列表，並確保參數數量與型別和 C++ 簽名完全一致。
 - **MT-32 ROM 管理**：ROM 檔案（`MT32_CONTROL.ROM`、`MT32_PCM.ROM`）不應提交至 Git 倉庫。本地使用 `run.bat` 自動下載，線上部署透過 GitHub Actions 自動下載。
 - **Asyncify 白名單**：見階段 9。`code/Makefile` 不得加回 `-sASYNCIFY_WHITELIST`；少了 frame 的呼叫鏈會讓 rewind 以 `Asyncify.state == 2` 觸發 `unreachable`，而且常常要跑幾十秒才爆。

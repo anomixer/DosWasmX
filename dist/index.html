@@ -47,7 +47,8 @@
         .githubDiv a {
             color: white;
         }
-        #header img {
+        #header img,
+        #githubFloat img {
             filter: invert(1);
         }
         .divTouchSurface {
@@ -79,8 +80,46 @@
             color: black;
         }
     }
-    
 
+    /* Theme toggle icon follows the same darkMode class as btnDarkMode(). */
+    body:not(.darkMode) #themeFloat .theme-sun { display: none; }
+    body.darkMode #themeFloat .theme-moon { display: none; }
+
+    /* MT-32 catalog palette: follows the same darkMode class as the main UI. */
+    :root {
+        --cat-bg: #ffffff;
+        --cat-fg: #24292f;
+        --cat-card-bg: #ffffff;
+        --cat-card-border: #d0d7de;
+        --cat-muted: #57606a;
+        --cat-faint: #6e7781;
+        --cat-title: #0969da;
+        --cat-link: #0969da;
+        --cat-tip: #1a7f37;
+        --cat-alert-bg: #f6f8fa;
+    }
+    body.darkMode {
+        --cat-bg: #0d1117;
+        --cat-fg: #e6edf3;
+        --cat-card-bg: #161b22;
+        --cat-card-border: #30363d;
+        --cat-muted: #8b949e;
+        --cat-faint: #6e7681;
+        --cat-title: #7fd4ff;
+        --cat-link: #58a6ff;
+        --cat-tip: #7ee787;
+        --cat-alert-bg: #161b22;
+    }
+    /* Keep the catalog close button transparent in every state so dark mode
+       never gets a light gray Bootstrap .btn background behind light text. */
+    #mt32Catalog .btn-cat-close,
+    #mt32Catalog .btn-cat-close:hover,
+    #mt32Catalog .btn-cat-close:focus,
+    #mt32Catalog .btn-cat-close:active {
+        color: var(--cat-fg);
+        background: transparent;
+        border: 1px solid var(--cat-card-border);
+    }
 
     input[type="file"] {
         display: none;
@@ -110,12 +149,21 @@
 </style>
 
 <body class="darkMode">
+    <button id="themeFloat" class="btn btn-sm btn-outline-info"
+        style="position:fixed;top:8px;right:80px;z-index:4000;width:32px;padding:2px 0;"
+        onclick="myApp.btnDarkMode();" title="Dark / Light theme">
+        <span class="theme-sun" style="font-size:16px;">☀</span><span class="theme-moon" style="font-size:16px;">☾</span>
+    </button>
+    <a id="githubFloat" href="https://github.com/anomixer/DosWasmX" target="_blank" title="View Source on GitHub"
+        style="position:fixed;top:9px;right:116px;z-index:4000;">
+        <img src="github_logo.png" style="height:28px;vertical-align:middle;">
+    </a>
+    <button id="mt32LangFloat" class="btn btn-sm btn-outline-info lang-toggle"
+        style="position:fixed;top:8px;right:36px;z-index:4000;"
+        onclick="window.MT32Catalog.toggleLang();" title="EN / 中文">EN</button>
     <div id="maindiv" class="container text-center">
         <h1 id="header" style="display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;">
             DOS Wasm X
-            <a href="https://github.com/anomixer/DosWasmX" target="_blank" title="View Source on GitHub">
-                <img src="github_logo.png" style="height: 28px; vertical-align: middle;">
-            </a>
             <span id="mt32-lcd" style="font-size: 14px; font-weight: normal; color: #00bcd4; margin-left: 20px; display: none;">
                 MT-32 LCD Messages: <span id="mt32-lcd-text" style="font-family: monospace; background: #222; padding: 2px 6px; border-radius: 4px; border: 1px solid #333; color: #00ffcc;"></span>
             </span>
@@ -132,7 +180,7 @@
                 </div>
                 <div class="mt-2 mb-2" rv-if="data.loading">
                     <i class="fa fa-refresh fa-spin" style="font-size:14px;margin-right:0.5em;"></i>
-                    Loading...
+                    <span data-i18n="loading">Loading...</span>
                 </div>
                 
                 
@@ -142,34 +190,39 @@
 
                 <button class="btn btn-primary mt-4" onclick="myApp.loadRom();" id="btnLoad"
                     rv-if="data.loggedIn | ev '==true'"
-                    rv-disabled="data.moduleInitializing">Play Game</button>
+                    rv-disabled="data.moduleInitializing" data-i18n="playGame">Play Game</button>
                 <span rv-if="data.dblistDisks | ev_string '.length > 0'">
                     <button class="btn btn-primary mt-4" onclick="myApp.loadRom(true);" id="btnStart"
                         rv-disabled="data.moduleInitializing"
-                        rv-if="data.loggedIn | ev '==false'">Start Computer</button>    
+                        rv-if="data.loggedIn | ev '==false'" data-i18n="startComputer">Start Computer</button>    
                 </span>
                 <span rv-if="data.dblistDisks | ev_string '.length == 0'">
                     <span rv-if="data.settings.DEFAULTIMG">
                         <button class="btn btn-primary mt-4" onclick="myApp.loadRom(true);" id="btnStart"
                             rv-disabled="data.moduleInitializing"
-                            rv-if="data.loggedIn | ev '==false'">Start Computer</button>    
+                            rv-if="data.loggedIn | ev '==false'" data-i18n="startComputer">Start Computer</button>    
                     </span>
                 </span>
 
                 
                 <button id="btnUploadRom" class="btn btn-primary mt-4" onclick="myApp.uploadBrowse()" 
-                    rv-disabled="data.moduleInitializing">Browse</button>
+                    rv-disabled="data.moduleInitializing" data-i18n="browse">Browse</button>
                 <button id="btnUploadRom" class="btn btn-primary mt-4" onclick="myApp.settingsModal()" 
-                    rv-disabled="data.moduleInitializing">Settings</button>
+                    rv-disabled="data.moduleInitializing" data-i18n="settings">Settings</button>
+                <button id="btnMt32Catalog" class="btn btn-info mt-4" onclick="window.MT32Catalog.open();">MT-32 Games</button>
                 <span rv-if="data.hasCloud">
                     <button class="btn btn-primary mt-4" rv-if="data.loggedIn | ev '==false'"
-                        onclick="myApp.loginModal()">Login</button>
+                        onclick="myApp.loginModal()" data-i18n="login">Login</button>
                     <button class="btn btn-primary mt-4" rv-if="data.loggedIn | ev '==true'"  
-                        onclick="myApp.logout()">Logout</button>
+                        onclick="myApp.logout()" data-i18n="logout">Logout</button>
                 </span>
                 
         
                 <input id="file-upload" type="file" multiple />
+
+                <div id="mt32-selected" class="alert alert-success mt-3" role="alert" style="max-width:720px;margin-left:auto;margin-right:auto;display:none;">
+                    <span id="mt32-selected-lead">已選擇 </span><b id="mt32-selected-title"></b><span id="mt32-selected-rest"></span>
+                </div>
         
                 <!-- ROM LIST -->
                 <div class="form-group mt-2 mb-4" rv-if="data.loggedIn | ev '==true'"
@@ -195,9 +248,9 @@
                             color: darkgrey;margin-right: auto; border-style: dashed;">
                         <br>
                         <br>
-                        <span>Drag/Drop Files</span>
+                        <span data-i18n="dragDrop">Drag/Drop Files</span>
                         <br>
-                        <span>ZIP,ISO,BIN,CUE</span>
+                        <span data-i18n="zipIso">ZIP,ISO,BIN,CUE</span>
                         <br>
                     </div>
                 </div>
@@ -205,11 +258,9 @@
                 <div rv-hide="data.settings.DEFAULTIMG">
                     <div rv-hide="data.moduleInitializing" style="width: 70%; margin-left: auto; margin-right: auto;">
                         <div rv-hide="data.loggedIn | ev '==true'">
-                            <div class="alert alert-info mt-4" role="alert" rv-if="data.dblistDisks | ev_string '.length == 0'">
-                                <b>Roland MT-32 MIDI full supported! Open browser with single tab for best performance.</b><br>
+                            <div class="alert alert-info mt-4" role="alert" rv-if="data.dblistDisks | ev_string '.length == 0'" data-i18n="dragIntro"><b>Roland MT-32 MIDI full supported! Open browser with single tab for best performance.</b><br>
                                 Start by dragging any DOS based application/game files onto the page. <br>
-                                If you want to run Windows simply drag a Windows 95/98 ISO and proceed with the installation.
-                            </div>
+                                If you want to run Windows simply drag a Windows 95/98 ISO and proceed with the installation.</div>
                         </div>
                     </div>
                 </div>
@@ -226,73 +277,71 @@
                 </div>
                 
 
-                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.newRom()" >Exit</button>
-                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.zoomOut()" id="btnZoomOut" >Zoom Out</button>
-                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.zoomIn()" id="btnZoomIn" >Zoom In</button>
-                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.slowDown()" rv-if="data.loggedIn | ev '==true'">Slow Down</button>
-                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.speedUp()" rv-if="data.loggedIn | ev '==true'">Speed Up</button>
-                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.fullscreen()">Fullscreen</button>
-                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.saveDrive()" rv-if="data.loggedIn | ev '==false'">Save Drive</button>
+                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.newRom()"  data-i18n="exit">Exit</button>
+                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.zoomOut()" id="btnZoomOut"  data-i18n="zoomOut">Zoom Out</button>
+                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.zoomIn()" id="btnZoomIn"  data-i18n="zoomIn">Zoom In</button>
+                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.slowDown()" rv-if="data.loggedIn | ev '==true'" data-i18n="slowDown">Slow Down</button>
+                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.speedUp()" rv-if="data.loggedIn | ev '==true'" data-i18n="speedUp">Speed Up</button>
+                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.fullscreen()" data-i18n="fullscreen">Fullscreen</button>
+                <button class="btn btn-primary mt-2 mb-2" onclick="myApp.saveDrive()" rv-if="data.loggedIn | ev '==false'" data-i18n="saveDrive">Save Drive</button>
                 <div style="display: inline;">
                     <button type="button" class="btn btn-primary dropdown-toggle" onkeydown="myApp.dropdownKeyDown(event)"
                         data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        CPU: { data.cpu }
+                        CPU<span data-i18n="cpuSep">: </span>{ data.cpu }
                     </button>
                     <div class="dropdown-menu">
-                        <a class="dropdown-item" onclick="myApp.updateCPU('auto')" style="cursor: pointer;">Auto</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('max')" style="cursor: pointer;">Max</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('1320')" style="cursor: pointer;">1320 - 286, 6 MHz from 1982</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('2750')" style="cursor: pointer;">2750 - 286, 12.5 MHz from 1985</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('4720')" style="cursor: pointer;">4720 - 386, 20 MHz from 1987</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('7800')" style="cursor: pointer;">7800 - 386DX, 33 MHz from 1989</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('10000')" style="cursor: pointer;">10000 - 386DX, 33 MHz from 1990</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('13400')" style="cursor: pointer;">13400 - 486DX, 40 MHz from 1991</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('18000')" style="cursor: pointer;">18000 - 486DX, 45 MHz from 1992</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('22000')" style="cursor: pointer;">22000 - 486DX, 50 MHz from 1993</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('26800')" style="cursor: pointer;">26800 - 486DX2, 60 MHz from 1994</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('30000')" style="cursor: pointer;">30000 - 486DX2, 70 MHz from 1995</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('40000')" style="cursor: pointer;">40000 - 486DX2, 80 MHz from 1996</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('50000')" style="cursor: pointer;">50000 - 486DX2, 90 MHz from 1996</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('60000')" style="cursor: pointer;">60000 - 486DX2, 100 MHz from 1996</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('70000')" style="cursor: pointer;">70000 - 486DX2, 120 MHz from 1996</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('80000')" style="cursor: pointer;">80000 - Pentium, 150 MHz from 1997</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('100000')" style="cursor: pointer;">100000 - Pentium, 200 MHz from 1997</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('200000')" style="cursor: pointer;">200000 - Pentium II, 300 MHz from 1998</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('500000')" style="cursor: pointer;">500000 - Pentium III, 600 MHz from 1999</a>
-                        <a class="dropdown-item" onclick="myApp.updateCPU('1000000')" style="cursor: pointer;">1000000 - AMD Athlon, 1.2 GHz from 2000</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('auto')" style="cursor: pointer;" data-i18n="cpuAuto">Auto</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('max')" style="cursor: pointer;" data-i18n="cpuMax">Max</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('1320')" style="cursor: pointer;" data-i18n="cpu0">1320 - 286, 6 MHz from 1982</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('2750')" style="cursor: pointer;" data-i18n="cpu1">2750 - 286, 12.5 MHz from 1985</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('4720')" style="cursor: pointer;" data-i18n="cpu2">4720 - 386, 20 MHz from 1987</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('7800')" style="cursor: pointer;" data-i18n="cpu3">7800 - 386DX, 33 MHz from 1989</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('10000')" style="cursor: pointer;" data-i18n="cpu4">10000 - 386DX, 33 MHz from 1990</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('13400')" style="cursor: pointer;" data-i18n="cpu5">13400 - 486DX, 40 MHz from 1991</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('18000')" style="cursor: pointer;" data-i18n="cpu6">18000 - 486DX, 45 MHz from 1992</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('22000')" style="cursor: pointer;" data-i18n="cpu7">22000 - 486DX, 50 MHz from 1993</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('26800')" style="cursor: pointer;" data-i18n="cpu8">26800 - 486DX2, 60 MHz from 1994</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('30000')" style="cursor: pointer;" data-i18n="cpu9">30000 - 486DX2, 70 MHz from 1995</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('40000')" style="cursor: pointer;" data-i18n="cpu10">40000 - 486DX2, 80 MHz from 1996</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('50000')" style="cursor: pointer;" data-i18n="cpu11">50000 - 486DX2, 90 MHz from 1996</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('60000')" style="cursor: pointer;" data-i18n="cpu12">60000 - 486DX2, 100 MHz from 1996</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('70000')" style="cursor: pointer;" data-i18n="cpu13">70000 - 486DX2, 120 MHz from 1996</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('80000')" style="cursor: pointer;" data-i18n="cpu14">80000 - Pentium, 150 MHz from 1997</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('100000')" style="cursor: pointer;" data-i18n="cpu15">100000 - Pentium, 200 MHz from 1997</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('200000')" style="cursor: pointer;" data-i18n="cpu16">200000 - Pentium II, 300 MHz from 1998</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('500000')" style="cursor: pointer;" data-i18n="cpu17">500000 - Pentium III, 600 MHz from 1999</a>
+                        <a class="dropdown-item" onclick="myApp.updateCPU('1000000')" style="cursor: pointer;" data-i18n="cpu18">1000000 - AMD Athlon, 1.2 GHz from 2000</a>
                     </div>
                 </div>
                 <div style="display: inline;">
                     <button type="button" class="btn btn-primary dropdown-toggle" onkeydown="myApp.dropdownKeyDown(event)"
-                        data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        Advanced
-                    </button>
+                        data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-i18n="advanced">Advanced</button>
                     <div class="dropdown-menu">
-                        <a class="dropdown-item" onclick="myApp.saveHardDriveDiffs()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Save Cloud Drive</a>
-                        <a class="dropdown-item" onclick="myApp.toggleFPS()" style="cursor: pointer;">Performance Stats</a>
-                        <a class="dropdown-item" onclick="myApp.toggleOnscreenKeyboard()" style="cursor: pointer;">On Screen Keyboard</a>
-                        <a class="dropdown-item" onclick="myApp.btnDarkMode()" style="cursor: pointer;">Dark Mode</a>
-                        <a class="dropdown-item" onclick="myApp.slowDown()" style="cursor: pointer;">Slow Down Time</a>
-                        <a class="dropdown-item" onclick="myApp.speedUp()" style="cursor: pointer;">Speed Up Time</a>
-                        <a class="dropdown-item" onclick="myApp.mouseDecreaseSpeed()" style="cursor: pointer;">Decrease Mouse Sensitivity</a>
-                        <a class="dropdown-item" onclick="myApp.mouseIncreaseSpeed()" style="cursor: pointer;">Increase Mouse Sensitivity</a>
+                        <a class="dropdown-item" onclick="myApp.saveHardDriveDiffs()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;" data-i18n="saveCloudDrive">Save Cloud Drive</a>
+                        <a class="dropdown-item" onclick="myApp.toggleFPS()" style="cursor: pointer;" data-i18n="performanceStats">Performance Stats</a>
+                        <a class="dropdown-item" onclick="myApp.toggleOnscreenKeyboard()" style="cursor: pointer;" data-i18n="onScreenKeyboard">On Screen Keyboard</a>
+                        <a class="dropdown-item" onclick="myApp.btnDarkMode()" style="cursor: pointer;" data-i18n="darkMode">Dark Mode</a>
+                        <a class="dropdown-item" onclick="myApp.slowDown()" style="cursor: pointer;" data-i18n="slowDownTime">Slow Down Time</a>
+                        <a class="dropdown-item" onclick="myApp.speedUp()" style="cursor: pointer;" data-i18n="speedUpTime">Speed Up Time</a>
+                        <a class="dropdown-item" onclick="myApp.mouseDecreaseSpeed()" style="cursor: pointer;" data-i18n="decreaseMouse">Decrease Mouse Sensitivity</a>
+                        <a class="dropdown-item" onclick="myApp.mouseIncreaseSpeed()" style="cursor: pointer;" data-i18n="increaseMouse">Increase Mouse Sensitivity</a>
                         <!-- <a class="dropdown-item" onclick="myApp.saveStateLocal()" rv-if="data.loggedIn | ev '==false'" style="cursor: pointer;">Save State (Experimental)</a>
                         <a class="dropdown-item" onclick="myApp.loadStateLocal()" rv-if="data.loggedIn | ev '==false'" rv-hide="data.noLocalSave" style="cursor: pointer;">Load State (Experimental)</a>
                         <a class="dropdown-item" onclick="myApp.saveCloud()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Save Cloud State (Experimental)</a>
                         <a class="dropdown-item" onclick="myApp.loadCloud()" rv-if="data.loggedIn | ev '==true'" rv-hide="data.noCloudSave" style="cursor: pointer;">Load Cloud State (Experimental)</a> -->
-                        <a class="dropdown-item" onclick="myApp.cacheIsoAndBaseImage()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Cache ISO and Base Image</a>
-                        <a class="dropdown-item" onclick="myApp.importModal()" style="cursor: pointer;">Import Files</a>
-                        <a class="dropdown-item" onclick="myApp.importModal('noCopy')" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Import Files Without Copy</a>
-                        <a class="dropdown-item" onclick="myApp.exportModal()" style="cursor: pointer;">Export Files</a>
-                        <a class="dropdown-item" onclick="myApp.importModal('loadCD')" rv-hide="data.isoMounted" style="cursor: pointer;">Load CD</a>
-                        <a class="dropdown-item" onclick="myApp.importModal('changeCD')" rv-if="data.isoMounted" style="cursor: pointer;">Change CD</a>
-                        <span rv-if="data.isDosMode"><a class="dropdown-item" onclick="myApp.importModal('loadFloppy')" rv-hide="data.floppyMounted" style="cursor: pointer;">Load Floppy</a></span>
-                        <a class="dropdown-item" onclick="myApp.importModal('changeFloppy')" rv-if="data.floppyMounted" style="cursor: pointer;">Change Floppy</a>
-                        <a class="dropdown-item" onclick="myApp.exportHardDrive()" style="cursor: pointer;">Export Hard Drive</a>
-                        <a class="dropdown-item" onclick="myApp.sendCtrlAltDel()" style="cursor: pointer;">Send Ctrl+Alt+Del</a>
-                        <a class="dropdown-item" onclick="myApp.togglePause()" style="cursor: pointer;">Pause/Unpause</a>
-                        <a class="dropdown-item" onclick="myApp.toggleAutoKeybaord()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Auto Keyboard Presses</a>
-                        <a class="dropdown-item" onclick="myApp.exitToDos()" style="cursor: pointer;">Exit to DOS</a>
+                        <a class="dropdown-item" onclick="myApp.cacheIsoAndBaseImage()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;" data-i18n="cacheIso">Cache ISO and Base Image</a>
+                        <a class="dropdown-item" onclick="myApp.importModal()" style="cursor: pointer;" data-i18n="importFiles">Import Files</a>
+                        <a class="dropdown-item" onclick="myApp.importModal('noCopy')" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;" data-i18n="importNoCopy">Import Files Without Copy</a>
+                        <a class="dropdown-item" onclick="myApp.exportModal()" style="cursor: pointer;" data-i18n="exportFiles">Export Files</a>
+                        <a class="dropdown-item" onclick="myApp.importModal('loadCD')" rv-hide="data.isoMounted" style="cursor: pointer;" data-i18n="loadCD">Load CD</a>
+                        <a class="dropdown-item" onclick="myApp.importModal('changeCD')" rv-if="data.isoMounted" style="cursor: pointer;" data-i18n="changeCD">Change CD</a>
+                        <span rv-if="data.isDosMode"><a class="dropdown-item" onclick="myApp.importModal('loadFloppy')" rv-hide="data.floppyMounted" style="cursor: pointer;" data-i18n="loadFloppy">Load Floppy</a></span>
+                        <a class="dropdown-item" onclick="myApp.importModal('changeFloppy')" rv-if="data.floppyMounted" style="cursor: pointer;" data-i18n="changeFloppy">Change Floppy</a>
+                        <a class="dropdown-item" onclick="myApp.exportHardDrive()" style="cursor: pointer;" data-i18n="exportHd">Export Hard Drive</a>
+                        <a class="dropdown-item" onclick="myApp.sendCtrlAltDel()" style="cursor: pointer;" data-i18n="ctrlAltDel">Send Ctrl+Alt+Del</a>
+                        <a class="dropdown-item" onclick="myApp.togglePause()" style="cursor: pointer;" data-i18n="pauseUnpause">Pause/Unpause</a>
+                        <a class="dropdown-item" onclick="myApp.toggleAutoKeybaord()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;" data-i18n="autoKeyboard">Auto Keyboard Presses</a>
+                        <a class="dropdown-item" onclick="myApp.exitToDos()" style="cursor: pointer;" data-i18n="exitToDos">Exit to DOS</a>
                     </div>
                 </div>
             </div>
@@ -307,14 +356,12 @@
             </div>
             <div rv-if="data.lblError" style="margin-top:8px;">
                 <a href="#" onclick="event.preventDefault(); var p=document.getElementById('crash-pre'); p.style.display = (p.style.display==='block'?'none':'block');"
-                   style="cursor:pointer; color:#7fd4ff; text-decoration:underline;">Show / hide crash diagnostics</a>
-                <pre id="crash-pre" style="display:none; max-height:280px; overflow:auto; text-align:left; background:#10161d; color:#cfe3f5; border:1px solid #2b3b4a; border-radius:6px; padding:10px; font-size:0.8rem; white-space:pre-wrap; word-break:break-word;">No crash report captured.</pre>
+                   style="cursor:pointer; color:#7fd4ff; text-decoration:underline;" data-i18n="crashToggle">Show / hide crash diagnostics</a>
+                <pre id="crash-pre" style="display:none; max-height:280px; overflow:auto; text-align:left; background:#10161d; color:#cfe3f5; border:1px solid #2b3b4a; border-radius:6px; padding:10px; font-size:0.8rem; white-space:pre-wrap; word-break:break-word;" data-i18n="crashNone">No crash report captured.</pre>
                 <div style="text-align:center; margin-top:10px;">
-                    <button class="btn btn-outline-light btn-sm" id="crash-copy-btn" onclick="myApp.copyCrashReport()">Copy crash report</button>
-                    <button class="btn btn-warning btn-lg" onclick="myApp.newRom()" style="margin-left:8px;">⟳ Restart Emulator</button>
-                    <div style="font-size:0.85rem; color:#999; margin-top:6px;">
-                        Copy the crash report (includes Asyncify.state) and share it to pinpoint the root cause. Drive changes not yet saved to the browser will be lost on restart.
-                    </div>
+                    <button class="btn btn-outline-light btn-sm" id="crash-copy-btn" onclick="myApp.copyCrashReport()" data-i18n="crashCopy">Copy crash report</button>
+                    <button class="btn btn-warning btn-lg" onclick="myApp.newRom()" style="margin-left:8px;" data-i18n="restart">⟳ Restart Emulator</button>
+                    <div style="font-size:0.85rem; color:#999; margin-top:6px;" data-i18n="crashHint">Copy the crash report (includes Asyncify.state) and share it to pinpoint the root cause. Drive changes not yet saved to the browser will be lost on restart.</div>
                 </div>
             </div>
         </div>
@@ -332,12 +379,10 @@
 
     <div id="divInstructions" class="container text-center" style="display: none;">
         <div class="alert alert-secondary mt-4" role="alert">
-            <b>Roland MT-32 MIDI full supported! Open browser with single tab for best performance.</b>
+            <b data-i18n="mt32Banner">Roland MT-32 MIDI full supported! Open browser with single tab for best performance.</b>
             <span rv-if="data.initialInstallation">
-                <br>
-                Remember to always click the Save Drive button before exiting the page. That will commit your hard disk changes to the browser.<br>
-                If you installed Windows then remember to shut down the OS before exiting the page.
-            </span>
+                <br><span data-i18n="saveHint">Remember to always click the Save Drive button before exiting the page. That will commit your hard disk changes to the browser.<br>
+                If you installed Windows then remember to shut down the OS before exiting the page.</span></span>
         </div>
     </div>
     
@@ -350,7 +395,7 @@
         <div class="modal-dialog" role="document">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="settingsModalLabel">Settings</h5>
+                    <h5 class="modal-title" id="settingsModalLabel" data-i18n="settings">Settings</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true">&times;</span>
                     </button>
@@ -361,45 +406,43 @@
                             <table cellpadding="5">
                                 <tbody>
                                     <tr>
-                                        <td style="width: 100px;" class="settingsTitle">
-                                            Delete HD
-                                        </td>
+                                        <td style="width: 100px;" class="settingsTitle" data-i18n="deleteHd">Delete HD</td>
                                         <td>
-                                            <button type="button" class="btn btn-primary" onclick="myApp.clearHardDrive()">Clear Hard Drive</button>
-                                            <div style="font-size: 8pt;margin-top: 5px;">Note: this will delete your current hard drive from the browser</div>
+                                            <button type="button" class="btn btn-primary" onclick="myApp.clearHardDrive()" data-i18n="clearHd">Clear Hard Drive</button>
+                                            <div style="font-size: 8pt;margin-top: 5px;" data-i18n="deleteHdNote">Note: this will delete your current hard drive from the browser</div>
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td class="settingsTitle">RAM</td>
+                                        <td class="settingsTitle" data-i18n="ramLabel">RAM</td>
                                         <td>
                                             <div>
                                                 <select class="form-control" rv-value="data.ramTemp" id="ddlRam">
-                                                    <option value="32">32 MB (Default)</option>
-                                                    <option value="64">64 MB</option>
-                                                    <option value="128">128 MB</option>
+                                                    <option value="32" data-i18n="ram32">32 MB (Default)</option>
+                                                    <option value="64" data-i18n="ram64">64 MB</option>
+                                                    <option value="128" data-i18n="ram128">128 MB</option>
                                                 </select>
                                             </div>
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td class="settingsTitle">Initial HD</td>
+                                        <td class="settingsTitle" data-i18n="initialHd">Initial HD</td>
                                         <td>
                                             <div>
                                                 <select class="form-control" rv-value="data.initialHardDriveTemp" id="ddlInitialHD">
-                                                    <option value="hd -size 25">25 MB</option>
-                                                    <option value="hd -size 50">50 MB</option>
-                                                    <option value="hd -size 100">100 MB</option>
-                                                    <option value="hd_250">250 MB</option>
-                                                    <option value="hd_520">512 MB (Default)</option>
-                                                    <option value="hd_1gig">1 GB</option>
-                                                    <option value="hd_2gig">2 GB</option>
+                                                    <option value="hd -size 25" data-i18n="hd25">25 MB</option>
+                                                    <option value="hd -size 50" data-i18n="hd50">50 MB</option>
+                                                    <option value="hd -size 100" data-i18n="hd100">100 MB</option>
+                                                    <option value="hd_250" data-i18n="hd250">250 MB</option>
+                                                    <option value="hd_520" data-i18n="hd512">512 MB (Default)</option>
+                                                    <option value="hd_1gig" data-i18n="hd1g">1 GB</option>
+                                                    <option value="hd_2gig" data-i18n="hd2g">2 GB</option>
                                                 </select>
-                                                <div style="font-size: 8pt;margin-top: 5px;">This is the initial size of your in-browser hard drive. If you already have a hard drive you will need to delete it first (above) before setting a new size.</div>
+                                                <div style="font-size: 8pt;margin-top: 5px;" data-i18n="hdNote">This is the initial size of your in-browser hard drive. If you already have a hard drive you will need to delete it first (above) before setting a new size.</div>
                                             </div>
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td class="settingsTitle">DOS Version</td>
+                                        <td class="settingsTitle" data-i18n="dosVersion">DOS Version</td>
                                         <td>
                                             <div>
                                                 <select class="form-control" rv-value="data.dosVersionTemp" id="ddlDosVersion">
@@ -407,17 +450,17 @@
                                                     <option value="4.0">4.0</option>
                                                     <option value="5.0">5.0</option>
                                                     <option value="7.0">7.0</option>
-                                                    <option value="7.1">7.1 (Default)</option>
+                                                    <option value="7.1" data-i18n="dos71">7.1 (Default)</option>
                                                 </select>
-                                                <div style="font-size: 8pt;margin-top: 5px;">This is the reported DOS version by the emulator. <br />In order to install some older operating systems such as Windows 1.x-3.x you will need to set this to a lower version.</div>
+                                                <div style="font-size: 8pt;margin-top: 5px;" data-i18n="dosNote">This is the reported DOS version by the emulator. <br />In order to install some older operating systems such as Windows 1.x-3.x you will need to set this to a lower version.</div>
                                             </div>
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td class="settingsTitle">Dark Mode</td>
+                                        <td class="settingsTitle" data-i18n="darkMode">Dark Mode</td>
                                         <td>
                                             <div>
-                                                <button type="button" class="btn btn-primary" onclick="myApp.btnDarkMode()">Toggle</button>
+                                                <button type="button" class="btn btn-primary" onclick="myApp.btnDarkMode()" data-i18n="toggle">Toggle</button>
                                             </div>
                                         </td>
                                     </tr>
@@ -428,8 +471,8 @@
                     
                 </div>
                 <div class="modal-footer" style="padding-top: 0;">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-                    <button type="button" class="btn btn-primary" onclick="myApp.settingsSubmit()">Save Changes</button>
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal" data-i18n="closeModal">Close</button>
+                    <button type="button" class="btn btn-primary" onclick="myApp.settingsSubmit()" data-i18n="saveChanges">Save Changes</button>
                 </div>
                 <div class="modal-footer">
                 </div>
@@ -443,17 +486,15 @@
         <div class="modal-dialog" role="document">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="exportModalLabel">Confirm</h5>
+                    <h5 class="modal-title" id="exportModalLabel" data-i18n="confirm">Confirm</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
-                <div class="modal-body">
-                    <b>WARNING</b> It is recommended to shutdown Windows before running this otherwise it will be shut down automatically.
-                    When you are ready, copy all the files you want to export to the folder C:\EXPORT and press Submit.
-                </div>
+                <div class="modal-body" data-i18n="exportWarn"><b>WARNING</b> It is recommended to shutdown Windows before running this otherwise it will be shut down automatically.
+                    When you are ready, copy all the files you want to export to the folder C:\EXPORT and press Submit.</div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-primary" onclick="myApp.exportFiles()">Submit</button>
+                    <button type="button" class="btn btn-primary" onclick="myApp.exportFiles()" data-i18n="submit">Submit</button>
                 </div>
             </div>
         </div>
@@ -465,38 +506,27 @@
         <div class="modal-dialog" role="document">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="importModalLabel">Confirm</h5>
+                    <h5 class="modal-title" id="importModalLabel" data-i18n="confirm">Confirm</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
                 <div class="modal-body">
-                    <div rv-if="data.loadCD">
-                        Select ISO/CUE/BIN files to load into the CD drive.
-                    </div>
-                    <div rv-if="data.loadCD">
-                        <b>NOTE</b> This will restart your computer 
-                    </div>
-                    <div rv-if="data.changeCD">
-                        Select ISO/CUE/BIN files to swap into the CD drive.
-                    </div>
-                    <div rv-if="data.changeFloppy">
-                        Select file to swap into the floppy drive.
-                    </div>
-                    <div rv-if="data.loadFloppy">
-                        Select file to load into the floppy drive.
-                    </div>
+                    <div rv-if="data.loadCD" data-i18n="selectLoadCD">Select ISO/CUE/BIN files to load into the CD drive.</div>
+                    <div rv-if="data.loadCD" data-i18n="restartNote"><b>NOTE</b> This will restart your computer </div>
+                    <div rv-if="data.changeCD" data-i18n="selectChangeCD">Select ISO/CUE/BIN files to swap into the CD drive.</div>
+                    <div rv-if="data.changeFloppy" data-i18n="selectChangeFloppy">Select file to swap into the floppy drive.</div>
+                    <div rv-if="data.loadFloppy" data-i18n="selectLoadFloppy">Select file to load into the floppy drive.</div>
                     <div rv-hide="data.loadCD">
                         <div rv-hide="data.loadFloppy">
                             <div rv-hide="data.changeFloppy">
                                 <div rv-hide="data.changeCD">
-                                    <b>WARNING</b> It is recommended to shutdown Windows before running this otherwise it will be shut down automatically. 
-                                    Click browse and select all the files to import when ready. 
+                                    <span data-i18n="importWarn"><b>WARNING</b> It is recommended to shutdown Windows before running this otherwise it will be shut down automatically. Click browse and select all the files to import when ready.</span>
                                     <div rv-hide="data.noCopyImport">
-                                        After Windows reboots your files will be in C:\IMPORT
+                                        <span data-i18n="importAfterReboot">After Windows reboots your files will be in C:\IMPORT</span>
                                     </div>
                                     <div rv-if="data.noCopyImport">
-                                        Windows will exit to DOS. To access them run "MOUNT E ." followed by "E:"
+                                        <span data-i18n="importNoCopyHint">Windows will exit to DOS. To access them run "MOUNT E ." followed by "E:"</span>
                                     </div>
                                 </div>
                             </div>
@@ -504,7 +534,7 @@
                     </div>
                 </div>
                 <div style="text-align: center;margin-bottom: 20px;">
-                    <button id="btnImport" class="btn btn-primary mt-4" onclick="myApp.importBrowse()">Browse</button>
+                    <button id="btnImport" class="btn btn-primary mt-4" onclick="myApp.importBrowse()" data-i18n="browse">Browse</button>
                 </div>
                 <div rv-if="data.importStatus" class="mb-2 mt-2 text-center">
                     { data.importStatus }
@@ -524,76 +554,72 @@
                     rv-html="data.lblError">
                 </div>
             </div>
-            <button class="btn btn-primary mt-2 mb-2" onclick="myApp.newRom()">New Rom</button>
+            <button class="btn btn-primary mt-2 mb-2" onclick="myApp.newRom()" data-i18n="newRom">New Rom</button>
             <div style="display: inline;">
                 <button type="button" class="btn btn-primary dropdown-toggle" onkeydown="myApp.dropdownKeyDown(event)"
-                    data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                    Advanced
-                </button>
+                    data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-i18n="advanced">Advanced</button>
                 <div class="dropdown-menu">
-                    <a class="dropdown-item" onclick="myApp.saveHardDriveDiffs()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Save Cloud Drive</a>
-                    <a class="dropdown-item" onclick="myApp.toggleFPS()" style="cursor: pointer;">Performance Stats</a>
-                    <a class="dropdown-item" onclick="myApp.toggleOnscreenKeyboard()" style="cursor: pointer;">On Screen Keyboard</a>
-                    <a class="dropdown-item" onclick="myApp.btnDarkMode()" style="cursor: pointer;">Dark Mode</a>
-                    <a class="dropdown-item" onclick="myApp.slowDown()" style="cursor: pointer;">Slow Down Time</a>
-                    <a class="dropdown-item" onclick="myApp.speedUp()" style="cursor: pointer;">Speed Up Time</a>
-                    <a class="dropdown-item" onclick="myApp.mouseDecreaseSpeed()" style="cursor: pointer;">Decrease Mouse Sensitivity</a>
-                    <a class="dropdown-item" onclick="myApp.mouseIncreaseSpeed()" style="cursor: pointer;">Increase Mouse Sensitivity</a>
+                    <a class="dropdown-item" onclick="myApp.saveHardDriveDiffs()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;" data-i18n="saveCloudDrive">Save Cloud Drive</a>
+                    <a class="dropdown-item" onclick="myApp.toggleFPS()" style="cursor: pointer;" data-i18n="performanceStats">Performance Stats</a>
+                    <a class="dropdown-item" onclick="myApp.toggleOnscreenKeyboard()" style="cursor: pointer;" data-i18n="onScreenKeyboard">On Screen Keyboard</a>
+                    <a class="dropdown-item" onclick="myApp.btnDarkMode()" style="cursor: pointer;" data-i18n="darkMode">Dark Mode</a>
+                    <a class="dropdown-item" onclick="myApp.slowDown()" style="cursor: pointer;" data-i18n="slowDownTime">Slow Down Time</a>
+                    <a class="dropdown-item" onclick="myApp.speedUp()" style="cursor: pointer;" data-i18n="speedUpTime">Speed Up Time</a>
+                    <a class="dropdown-item" onclick="myApp.mouseDecreaseSpeed()" style="cursor: pointer;" data-i18n="decreaseMouse">Decrease Mouse Sensitivity</a>
+                    <a class="dropdown-item" onclick="myApp.mouseIncreaseSpeed()" style="cursor: pointer;" data-i18n="increaseMouse">Increase Mouse Sensitivity</a>
                     <!-- <a class="dropdown-item" onclick="myApp.saveStateLocal()" rv-if="data.loggedIn | ev '==false'" style="cursor: pointer;">Save State (Experimental)</a>
                     <a class="dropdown-item" onclick="myApp.loadStateLocal()" rv-if="data.loggedIn | ev '==false'" rv-hide="data.noLocalSave" style="cursor: pointer;">Load State (Experimental)</a>
                     <a class="dropdown-item" onclick="myApp.saveCloud()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Save Cloud State (Experimental)</a>
                     <a class="dropdown-item" onclick="myApp.loadCloud()" rv-if="data.loggedIn | ev '==true'" rv-hide="data.noCloudSave" style="cursor: pointer;">Load Cloud State (Experimental)</a> -->
-                    <a class="dropdown-item" onclick="myApp.cacheIsoAndBaseImage()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Cache ISO and Base Image</a>
-                    <a class="dropdown-item" onclick="myApp.importModal()" style="cursor: pointer;">Import Files</a>
-                    <a class="dropdown-item" onclick="myApp.importModal('noCopy')" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Import Files Without Copy</a>
-                    <a class="dropdown-item" onclick="myApp.exportModal()" style="cursor: pointer;">Export Files</a>
-                    <a class="dropdown-item" onclick="myApp.importModal('loadCD')" rv-hide="data.isoMounted" style="cursor: pointer;">Load CD</a>
-                    <a class="dropdown-item" onclick="myApp.importModal('changeCD')" rv-if="data.isoMounted" style="cursor: pointer;">Change CD</a>
-                    <span rv-if="data.isDosMode"><a class="dropdown-item" onclick="myApp.importModal('loadFloppy')" rv-hide="data.floppyMounted" style="cursor: pointer;">Load Floppy</a></span>
-                    <a class="dropdown-item" onclick="myApp.importModal('changeFloppy')" rv-if="data.floppyMounted" style="cursor: pointer;">Change Floppy</a>
-                    <a class="dropdown-item" onclick="myApp.exportHardDrive()" style="cursor: pointer;">Export Hard Drive</a>
-                    <a class="dropdown-item" onclick="myApp.sendCtrlAltDel()" style="cursor: pointer;">Send Ctrl+Alt+Del</a>
-                    <a class="dropdown-item" onclick="myApp.togglePause()" style="cursor: pointer;">Pause/Unpause</a>
-                    <a class="dropdown-item" onclick="myApp.toggleAutoKeybaord()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;">Auto Keyboard Presses</a>
-                    <a class="dropdown-item" onclick="myApp.exitToDos()" style="cursor: pointer;">Exit to DOS</a>
+                    <a class="dropdown-item" onclick="myApp.cacheIsoAndBaseImage()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;" data-i18n="cacheIso">Cache ISO and Base Image</a>
+                    <a class="dropdown-item" onclick="myApp.importModal()" style="cursor: pointer;" data-i18n="importFiles">Import Files</a>
+                    <a class="dropdown-item" onclick="myApp.importModal('noCopy')" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;" data-i18n="importNoCopy">Import Files Without Copy</a>
+                    <a class="dropdown-item" onclick="myApp.exportModal()" style="cursor: pointer;" data-i18n="exportFiles">Export Files</a>
+                    <a class="dropdown-item" onclick="myApp.importModal('loadCD')" rv-hide="data.isoMounted" style="cursor: pointer;" data-i18n="loadCD">Load CD</a>
+                    <a class="dropdown-item" onclick="myApp.importModal('changeCD')" rv-if="data.isoMounted" style="cursor: pointer;" data-i18n="changeCD">Change CD</a>
+                    <span rv-if="data.isDosMode"><a class="dropdown-item" onclick="myApp.importModal('loadFloppy')" rv-hide="data.floppyMounted" style="cursor: pointer;" data-i18n="loadFloppy">Load Floppy</a></span>
+                    <a class="dropdown-item" onclick="myApp.importModal('changeFloppy')" rv-if="data.floppyMounted" style="cursor: pointer;" data-i18n="changeFloppy">Change Floppy</a>
+                    <a class="dropdown-item" onclick="myApp.exportHardDrive()" style="cursor: pointer;" data-i18n="exportHd">Export Hard Drive</a>
+                    <a class="dropdown-item" onclick="myApp.sendCtrlAltDel()" style="cursor: pointer;" data-i18n="ctrlAltDel">Send Ctrl+Alt+Del</a>
+                    <a class="dropdown-item" onclick="myApp.togglePause()" style="cursor: pointer;" data-i18n="pauseUnpause">Pause/Unpause</a>
+                    <a class="dropdown-item" onclick="myApp.toggleAutoKeybaord()" rv-if="data.loggedIn | ev '==true'" style="cursor: pointer;" data-i18n="autoKeyboard">Auto Keyboard Presses</a>
+                    <a class="dropdown-item" onclick="myApp.exitToDos()" style="cursor: pointer;" data-i18n="exitToDos">Exit to DOS</a>
                 </div>
             </div>
         </div>
         <div>
-            <button class="btn btn-secondary mt-2 mb-2" onclick="myApp.zoomOut()" >Zoom Out</button>
-            <button class="btn btn-secondary mt-2 mb-2" onclick="myApp.zoomIn()" >Zoom In</button>
+            <button class="btn btn-secondary mt-2 mb-2" onclick="myApp.zoomOut()"  data-i18n="zoomOut">Zoom Out</button>
+            <button class="btn btn-secondary mt-2 mb-2" onclick="myApp.zoomIn()"  data-i18n="zoomIn">Zoom In</button>
         </div>
         <div style="display: inline;">
             <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                CPU: { data.cpu }
+                CPU<span data-i18n="cpuSep">: </span>{ data.cpu }
             </button>
             <div class="dropdown-menu">
-                <a class="dropdown-item" onclick="myApp.updateCPU('auto')" style="cursor: pointer;">Auto</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('max')" style="cursor: pointer;">Max</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('1320')" style="cursor: pointer;">1320 - 286, 6 MHz from 1982</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('2750')" style="cursor: pointer;">2750 - 286, 12.5 MHz from 1985</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('4720')" style="cursor: pointer;">4720 - 386, 20 MHz from 1987</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('7800')" style="cursor: pointer;">7800 - 386DX, 33 MHz from 1989</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('10000')" style="cursor: pointer;">10000 - 386DX, 33 MHz from 1990</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('13400')" style="cursor: pointer;">13400 - 486DX, 40 MHz from 1991</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('18000')" style="cursor: pointer;">18000 - 486DX, 45 MHz from 1992</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('22000')" style="cursor: pointer;">22000 - 486DX, 50 MHz from 1993</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('26800')" style="cursor: pointer;">26800 - 486DX2, 60 MHz from 1994</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('30000')" style="cursor: pointer;">30000 - 486DX2, 70 MHz from 1995</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('40000')" style="cursor: pointer;">40000 - 486DX2, 80 MHz from 1996</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('50000')" style="cursor: pointer;">50000 - 486DX2, 90 MHz from 1996</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('60000')" style="cursor: pointer;">60000 - 486DX2, 100 MHz from 1996</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('70000')" style="cursor: pointer;">70000 - 486DX2, 120 MHz from 1996</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('80000')" style="cursor: pointer;">80000 - Pentium, 150 MHz from 1997</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('100000')" style="cursor: pointer;">100000 - Pentium, 200 MHz from 1997</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('200000')" style="cursor: pointer;">200000 - Pentium II, 300 MHz from 1998</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('500000')" style="cursor: pointer;">500000 - Pentium III, 600 MHz from 1999</a>
-                <a class="dropdown-item" onclick="myApp.updateCPU('1000000')" style="cursor: pointer;">1000000 - AMD Athlon, 1.2 GHz from 2000</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('auto')" style="cursor: pointer;" data-i18n="cpuAuto">Auto</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('max')" style="cursor: pointer;" data-i18n="cpuMax">Max</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('1320')" style="cursor: pointer;" data-i18n="cpu0">1320 - 286, 6 MHz from 1982</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('2750')" style="cursor: pointer;" data-i18n="cpu1">2750 - 286, 12.5 MHz from 1985</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('4720')" style="cursor: pointer;" data-i18n="cpu2">4720 - 386, 20 MHz from 1987</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('7800')" style="cursor: pointer;" data-i18n="cpu3">7800 - 386DX, 33 MHz from 1989</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('10000')" style="cursor: pointer;" data-i18n="cpu4">10000 - 386DX, 33 MHz from 1990</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('13400')" style="cursor: pointer;" data-i18n="cpu5">13400 - 486DX, 40 MHz from 1991</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('18000')" style="cursor: pointer;" data-i18n="cpu6">18000 - 486DX, 45 MHz from 1992</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('22000')" style="cursor: pointer;" data-i18n="cpu7">22000 - 486DX, 50 MHz from 1993</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('26800')" style="cursor: pointer;" data-i18n="cpu8">26800 - 486DX2, 60 MHz from 1994</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('30000')" style="cursor: pointer;" data-i18n="cpu9">30000 - 486DX2, 70 MHz from 1995</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('40000')" style="cursor: pointer;" data-i18n="cpu10">40000 - 486DX2, 80 MHz from 1996</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('50000')" style="cursor: pointer;" data-i18n="cpu11">50000 - 486DX2, 90 MHz from 1996</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('60000')" style="cursor: pointer;" data-i18n="cpu12">60000 - 486DX2, 100 MHz from 1996</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('70000')" style="cursor: pointer;" data-i18n="cpu13">70000 - 486DX2, 120 MHz from 1996</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('80000')" style="cursor: pointer;" data-i18n="cpu14">80000 - Pentium, 150 MHz from 1997</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('100000')" style="cursor: pointer;" data-i18n="cpu15">100000 - Pentium, 200 MHz from 1997</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('200000')" style="cursor: pointer;" data-i18n="cpu16">200000 - Pentium II, 300 MHz from 1998</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('500000')" style="cursor: pointer;" data-i18n="cpu17">500000 - Pentium III, 600 MHz from 1999</a>
+                <a class="dropdown-item" onclick="myApp.updateCPU('1000000')" style="cursor: pointer;" data-i18n="cpu18">1000000 - AMD Athlon, 1.2 GHz from 2000</a>
             </div>
         </div>
-        <button type="button" class="btn btn-primary" onclick="myApp.hideMobileMenu()">
-            Hide
-        </button>
+        <button type="button" class="btn btn-primary" onclick="myApp.hideMobileMenu()" data-i18n="hide">Hide</button>
     </div>
     <div id="mobileDiv" style="display: none;height: 100%;">
         <div id="mobileCanvas">
@@ -604,26 +630,18 @@
             <table style="width: 100%;" cellpadding=0 cellspacing=0>
                 <tr>
                     <td style="border-right: 1px solid rgb(72,72,72);width:50%;">
-                        <div id="mobileStart" class="lightpurple" rv-class-buttonhold="data.inputController.MobileStart">
-                            Dir
-                        </div>
+                        <div id="mobileStart" class="lightpurple" rv-class-buttonhold="data.inputController.MobileStart" data-i18n="padDir">Dir</div>
                     </td>
                     <td>
-                        <div id="mobileSelect" class="lightpurple" rv-class-buttonhold="data.inputController.MobileSelect">
-                            KeyB
-                        </div>
+                        <div id="mobileSelect" class="lightpurple" rv-class-buttonhold="data.inputController.MobileSelect" data-i18n="padKeyb">KeyB</div>
                     </td>
                 </tr>
                 <tr>
                     <td style="border-right: 1px solid rgb(72,72,72);">
-                        <div id="mobileB" class="darkpurple" rv-class-buttonhold="data.inputController.MobileB">
-                            MouseL
-                        </div>
+                        <div id="mobileB" class="darkpurple" rv-class-buttonhold="data.inputController.MobileB" data-i18n="padMouseL">MouseL</div>
                     </td>
                     <td>
-                        <div id="mobileA" class="darkpurple" rv-class-buttonhold="data.inputController.MobileA">
-                            MouseR
-                        </div>
+                        <div id="mobileA" class="darkpurple" rv-class-buttonhold="data.inputController.MobileA" data-i18n="padMouseR">MouseR</div>
                     </td>
                 </tr>
             </table>
@@ -635,16 +653,12 @@
                        -moz-user-select: none; /* Old versions of Firefox */
                         -ms-user-select: none; /* Internet Explorer/Edge */
                             user-select: none; /* Non-prefixed version, currently
-                                                  supported by Chrome, Edge, Opera and Firefox */">
-                        Virtual Joystick
-                    </div>
+                                                  supported by Chrome, Edge, Opera and Firefox */" data-i18n="virtualJoystick">Virtual Joystick</div>
                 </div>
             </div>
     
             <div id="menuDiv" class="menuDiv"
-                style="opacity: 0.5; background-color: rgba(243,244,244,1);width: 70px;position: absolute; top:0px;left:170px;font-size: 14px;">
-                -MENU-
-            </div>
+                style="opacity: 0.5; background-color: rgba(243,244,244,1);width: 70px;position: absolute; top:0px;left:170px;font-size: 14px;" data-i18n="padMenu">-MENU-</div>
     
     
         </div>
@@ -657,24 +671,90 @@
         <div class="modal-dialog" role="document">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="loginModalLabel">Login</h5>
+                    <h5 class="modal-title" id="loginModalLabel" data-i18n="login">Login</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
-                        <label>Password</label>
+                        <label data-i18n="password">Password</label>
                         <input type="password" class="form-control" id="txtPassword" autocomplete="off"
-                            rv-value="data.password" onkeydown="" placeholder="Enter Password">
+                            rv-value="data.password" onkeydown="" placeholder="Enter Password" data-i18n-placeholder="enterPassword">
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-primary" onclick="myApp.loginSubmit()">Submit</button>
+                    <button type="button" class="btn btn-primary" onclick="myApp.loginSubmit()" data-i18n="submit">Submit</button>
                 </div>
             </div>
         </div>
     </div>
+
+    <!-- MT-32 GAME CATALOG -->
+    <div id="mt32Catalog" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:3000;background:var(--cat-bg);color:var(--cat-fg);overflow-y:auto;">
+        <div class="container-fluid" style="max-width:1480px;padding:24px 28px 60px 28px;">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <h3 style="color:var(--cat-title);margin-bottom:4px;" data-i18n="title">MT-32 遊戲目錄</h3>
+                    <div style="color:var(--cat-muted);font-size:13px;" data-i18n="subtitle">
+                        點選遊戲帶入設定，選你自己的 ISO / ZIP / BIN+CUE 即可玩；也可由網路資源匯入。
+                    </div>
+                </div>
+                <div style="margin-right:156px;">
+                    <button class="btn btn-cat-close" onclick="window.MT32Catalog.close();" data-i18n="close">✕ 關閉</button>
+                </div>
+            </div>
+
+            <div class="alert" style="background:var(--cat-alert-bg);border:1px solid var(--cat-card-border);color:var(--cat-fg);font-size:13px;" data-i18n="legal">
+                本目錄只包含遊戲資訊，<b>不含遊戲影像或 MT-32 ROM</b>。請使用你合法取得的遊戲檔案；正版數位版本可在 GOG 等平台購買。MT-32 ROM 由 DOS Wasm X 自行準備。
+            </div>
+
+            <div class="form-row mb-2">
+                <div class="col-md-5">
+                    <input id="mt32Search" class="form-control" data-i18n-placeholder="search" placeholder="搜尋遊戲名稱 / 內容 / 開發商"
+                        oninput="window.MT32Catalog.render();" />
+                </div>
+                <div class="col-md-3">
+                    <select id="mt32Cat" class="form-control" style="font-size:15px;" onchange="window.MT32Catalog.setCat(this.value);">
+                        <option value="all" data-i18n="catAll">全部類型</option>
+                        <option value="star" data-i18n="catStar">精選</option>
+                        <option value="native" data-i18n="catNative">原生 MT-32</option>
+                        <option value="gm" data-i18n="catGm">GM → MT-32</option>
+                        <option value="new" data-i18n="catNew">New MT-32</option>
+                        <option value="old" data-i18n="catOld">Old MT-32</option>
+                        <option value="cm" data-i18n="catCm">CM-Series</option>
+                        <option value="intelligent" data-i18n="catIntel">Intelligent Mode</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select id="mt32Sort" class="form-control" style="font-size:15px;" onchange="window.MT32Catalog.setSort(this.value);">
+                        <option value="featured" data-i18n="sortFeatured">精選優先</option>
+                        <option value="title" data-i18n="sortTitle">名稱 A-Z</option>
+                        <option value="year" data-i18n="sortYear">年份（新→舊）</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="mt32Count" style="color:var(--cat-muted);font-size:12px;margin-bottom:10px;"></div>
+            <div id="mt32Grid" class="row"></div>
+            <div class="text-center mt-3">
+                <button id="mt32More" class="btn btn-outline-info" style="display:none;" onclick="window.MT32Catalog.more();" data-i18n="more">載入更多</button>
+            </div>
+
+            <div class="mt-5" style="color:var(--cat-faint);font-size:12px;border-top:1px solid var(--cat-card-border);padding-top:14px;">
+                <span data-i18n="source">資料來源：</span><a href="https://www.vogonswiki.com/index.php/List_of_MT-32-compatible_computer_games" target="_blank" rel="noopener">VOGONS Wiki - List of MT-32-compatible computer games</a>。
+                <div data-i18n="sourceNote">「GM → MT-32」表示遊戲使用 General MIDI 音軌，經 DOSBox-X 的 mididevice=mt32 由 MT-32 合成播放，並非原生 MT-32 音軌。</div>
+                <div data-i18n="sourceNote2">「網路資源匯入」由 chinese-dos-games-web 的外部 ZIP 庫提供（Cloudflare 代理，CORS 已開）。DOS Wasm X 不散佈遊戲影像，請尊重原作者。</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="mt32-i18n.js"></script>
+    <script src="mt32-games.js"></script>
+    <script src="mt32-sources.js"></script>
+    <script src="mt32-hints.js"></script>
+    <script src="mt32-descs.js"></script>
+    <script src="mt32-catalog.js"></script>
 
     <script type="text/javascript">
         var rando = Math.floor(Math.random() * Math.floor(100000));
