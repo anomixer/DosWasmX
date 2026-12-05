@@ -22,11 +22,11 @@
             search: '搜尋遊戲名稱 / 內容 / 開發商',
             catAll: '全部類型', catStar: '精選', catNative: '原生 MT-32', catGm: 'GM → MT-32',
             catNew: 'New MT-32', catOld: 'Old MT-32', catCm: 'CM-Series', catIntel: 'Intelligent Mode',
-            sortFeatured: '精選優先', sortTitle: '名稱 A-Z', sortYear: '年份（新→舊）',
+            sortFeatured: '精選優先', sortTitle: '名稱 A-Z', sortTitleDesc: '名稱 Z-A', sortYear: '年份（新→舊）', sortYearAsc: '年份（舊→新）',
             showing: '顯示 {a} / {b} 款（共 {c} 款）', more: '載入更多',
             badgeNative: '原生 MT-32', badgeGm: 'GM → MT-32', badgeNew: 'New', badgeOld: 'Old',
             badgeCm: 'CM-Series', badgeIntel: 'Intelligent', badgeStar: '精選',
-            pick: '本地資源匯入', remote: '網路資源匯入', info: '資訊', stores: '商店介紹：',
+            pick: '本地資源匯入', remote: '網路資源匯入', info: '資訊',
             compat: '相容性備註（VOGONS 硬體資料）', tip: '遊玩提示',
             mt32Hint: 'MT-32 提示', levelOk: '可直接玩', levelManual: '需手動設定', levelLimited: '相容性有限',
             source: '資料來源：',
@@ -45,11 +45,11 @@
             search: 'Search title / description / developer',
             catAll: 'All', catStar: 'Featured', catNative: 'Native MT-32', catGm: 'GM → MT-32',
             catNew: 'New MT-32', catOld: 'Old MT-32', catCm: 'CM-Series', catIntel: 'Intelligent Mode',
-            sortFeatured: 'Featured first', sortTitle: 'Title A-Z', sortYear: 'Year (newest)',
+            sortFeatured: 'Featured first', sortTitle: 'Title A-Z', sortTitleDesc: 'Title Z-A', sortYear: 'Year (newest)', sortYearAsc: 'Year (oldest)',
             showing: 'Showing {a} / {b} games ({c} total)', more: 'Load more',
             badgeNative: 'Native MT-32', badgeGm: 'GM → MT-32', badgeNew: 'New', badgeOld: 'Old',
             badgeCm: 'CM-Series', badgeIntel: 'Intelligent', badgeStar: 'Featured',
-            pick: 'Local file import', remote: 'Online source import', info: 'Info', stores: 'Store info: ',
+            pick: 'Local file import', remote: 'Online source import', info: 'Info',
             compat: 'Compatibility notes (VOGONS hardware data)', tip: 'Play tip',
             mt32Hint: 'MT-32 note', levelOk: 'Ready to play', levelManual: 'Needs setup', levelLimited: 'Limited support',
             source: 'Source: ',
@@ -242,9 +242,6 @@
             '<div class="mb-2" style="font-size:10px;">' + badges(g) + '</div>' +
             (meta.length > 1 ? '<div style="font-size:11px;color:var(--cat-muted);margin-bottom:6px;">' + esc(meta.slice(1).join(' / ')) + '</div>' : '') +
             (desc ? '<div style="font-size:13px;color:var(--cat-fg);line-height:1.55;">' + esc(desc) + '</div>' : '') +
-            '<div style="font-size:10px;color:var(--cat-faint);margin-top:6px;">' + t('stores') +
-            '<a style="color:var(--cat-link);" href="https://www.gog.com/en/games?query=' + encodeURIComponent(g.t) + '" target="_blank" rel="noopener">GOG</a> · ' +
-            '<a style="color:var(--cat-link);" href="https://store.steampowered.com/search/?term=' + encodeURIComponent(g.t) + '" target="_blank" rel="noopener">Steam</a></div>' +
             (src ? hintHtml(g) : '') +
             (extra.length ? '<details style="margin-top:8px;font-size:11px;"><summary style="color:var(--cat-link);cursor:pointer;">' + t('compat') + '</summary>' + extra.join('') + '</details>' : '') +
             '<div class="mt-auto pt-3 d-flex align-items-center flex-wrap" style="gap:8px;">' +
@@ -274,7 +271,22 @@
             return (g.t + ' ' + (g.n || '') + ' ' + (g.dev || '') + ' ' + (g.genre || '') + ' ' + (d.en || '') + ' ' + (d.zh || '')).toLowerCase().indexOf(q) >= 0;
         });
         if (currentSort === 'title') list.sort(function (a, b) { return a.t.localeCompare(b.t); });
-        else if (currentSort === 'year') list.sort(function (a, b) { return (b.y || 0) - (a.y || 0) || a.t.localeCompare(b.t); });
+        else if (currentSort === 'titleDesc') list.sort(function (a, b) { return b.t.localeCompare(a.t); });
+        else if (currentSort === 'year' || currentSort === 'yearAsc') {
+            // Only a small slice of the VOGONS list carries a release year, so
+            // undated entries are pushed to the end in both directions instead
+            // of being treated as year 0 (which would put them first when
+            // sorting oldest-first).
+            var dir = currentSort === 'year' ? -1 : 1;
+            list.sort(function (a, b) {
+                var ya = typeof a.y === 'number' ? a.y : Infinity;
+                var yb = typeof b.y === 'number' ? b.y : Infinity;
+                if (ya === yb) return a.t.localeCompare(b.t);
+                if (ya === Infinity) return 1;
+                if (yb === Infinity) return -1;
+                return (ya - yb) * dir;
+            });
+        }
         else list.sort(function (a, b) { return (b.star || 0) - (a.star || 0) || a.t.localeCompare(b.t); });
         return list;
     }
@@ -360,6 +372,9 @@
                 // needs one (e.g. "monkey2 r", "atlantis r").
                 var hint = HINTS[g.id] || {};
                 var launch = src.exe ? (src.exe + (hint.args ? ' ' + hint.args : '')) : '';
+                // A few archives keep the game in a single subdirectory, so the
+                // launcher has to cd there first.
+                if (launch && src.dir) launch = 'cd ' + src.dir + ';' + launch;
                 app.configuration.startupScript = launch ? launch + ';' : '';
                 app.load_file(src.url);
             } catch (e) {

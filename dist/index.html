@@ -3,6 +3,9 @@
 
 <head>
     <title>DOS Wasm X</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="alternate icon" type="image/x-icon" href="favicon.ico">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="keywords" content="DOS Emulator, DOS JavaScript Emulator, WebAssembly, HTML5">
     <meta charset="UTF-8">
@@ -381,8 +384,7 @@
         <div class="alert alert-secondary mt-4" role="alert">
             <b data-i18n="mt32Banner">Roland MT-32 MIDI full supported! Open browser with single tab for best performance.</b>
             <span rv-if="data.initialInstallation">
-                <br><span data-i18n="saveHint">Remember to always click the Save Drive button before exiting the page. That will commit your hard disk changes to the browser.<br>
-                If you installed Windows then remember to shut down the OS before exiting the page.</span></span>
+                <br><span data-i18n="saveHint">Remember to run SETUP.EXE / INSTALL.EXE to configure sound card first before launching game.<br>Click Save Drive before leaving the page to commit your hard disk changes; if you installed Windows, shut it down first.</span></span>
         </div>
     </div>
     
@@ -730,7 +732,9 @@
                     <select id="mt32Sort" class="form-control" style="font-size:15px;" onchange="window.MT32Catalog.setSort(this.value);">
                         <option value="featured" data-i18n="sortFeatured">精選優先</option>
                         <option value="title" data-i18n="sortTitle">名稱 A-Z</option>
+                        <option value="titleDesc" data-i18n="sortTitleDesc">名稱 Z-A</option>
                         <option value="year" data-i18n="sortYear">年份（新→舊）</option>
+                        <option value="yearAsc" data-i18n="sortYearAsc">年份（舊→新）</option>
                     </select>
                 </div>
             </div>

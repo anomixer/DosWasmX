@@ -207,7 +207,7 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
 - **EN/中 切換**：overlay 右上角與啟動頁各有切換鈕，`localStorage['mt32catalog.lang']` 記憶選擇。所有 UI 字串集中在 `mt32-catalog.js` 的 `I18N`，`data-i18n` / `data-i18n-placeholder` 靜態元素由 `applyLang()` 更新；類型標籤另有 `GENRE_EN` 對照。
 - **玩家視角簡介**：從 Wikipedia MediaWiki 批次 API 抓 512 款 intro（`fetch_all_descs2.py`，東方 slow + resume + 429 backoff），產生 `dist/mt32-descs.js`。覆蓋：英文 357 / 中文 102；33 款精選由 `fix_featured_descs.py` 全數補上中文簡介並修正抓錯條目（例如 Wing Commander 誤抓空軍軍銜、KQ6 誤抓 KQ5）。VOGONS 的硬體技術備註改收進 `<details>`，不再是卡片主描述。
 - **網路資源匯入外部來源**：來源是 `C:\dev\chinese-dos-games-web` 的 `static/games/games.json`（1898 款，唯一實際下載源 `dos-bin.zczc.cz`），前端走 `https://cdg-stream-proxy.johantw.workers.dev/stream/<id>.zip?v=<sha前8>`。**CORS 實測正常（`Access-Control-Allow-Origin: *`），不需要 corsfix。**
-  - `gen_sources.py` 用中文別名表對應 **23 款**（國王密使 1/4/5/6、猴島 2、波斯王子 1/2、沙丘 2、銀河飛將 1/2/訓練營、印第安那瓊斯、警察故事 3、B-17、紅色男爵、太平洋王牌、SimCity 2000、X-Wing、Ultima VI/VII、Might & Magic III/IV/V）→ `dist/mt32-sources.js`。`name.en` 只有 42/1898，所以靠中文別名比對。
+  - `gen_sources.py` 第一版用中文別名表對應 **23 款**（國王密使 1/4/5/6、猴島 2、波斯王子 1/2、沙丘 2、銀河飛將 1/2/訓練營、印第安那瓊斯、警察故事 3、B-17、紅色男爵、太平洋王牌、SimCity 2000、X-Wing、Ultima VI/VII、Might & Magic III/IV/V）→ `dist/mt32-sources.js`。`name.en` 只有 42/1898，所以靠中文別名比對。（後來擴到 137 款，見下方「外部來源擴充」）
   - `playRemote()` **不能碰 `#romselect`**（未登入時 rivets 已移除）。做法是重現 `loadRom()` 的步驟：`app.Run()` → 設 ASCII `rom_name`（`g.id + '.zip'`，避免中文檔名被 `sanitizeName()` 變成隨機數字目錄）→ `extractBaseName()` → 把外部庫的 `executable` 寫進 `configuration.startupScript` → `app.load_file(url)`。
   - 實測：波斯王子由網路資源匯入後直接出現 Jordan Mechner 標題畫面，`Asyncify.state=0`、無錯誤。
   - 授權：外部遊戲影像不由 DOS Wasm X 散佈，頁面與 agents.md 均註明尊重原作者。
@@ -236,7 +236,70 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
   - 選檔 banner 也附上同一段提示。`test-mt32-hints.js` 驗證三級色碼、中英雙語、提示在 details 外、只有兩款有 args。
   - 按鈕圖示：本地匯入用資料夾 SVG（`ICON_FOLDER`）、網路匯入用地球 SVG（`ICON_GLOBE`，circle + 經緯 ellipse + 赤道線），皆 `fill/stroke:currentColor` 隨按鈕文字色走，深淺主題都正確；取代原本的 ▶ / ⇩ 字元。
   - **坑**：三顆按鈕（本地／網路／資訊）在窄卡片會超出邊界（使用者截圖：Indiana Jones 的 Info 被擠到卡片外）。容器原本 `d-flex ... gap:8px` 不換行 → 加 `flex-wrap`，寬度不足時整顆按鈕換行。多寬度實測（1440/1088/900/760）`overflowing` 皆 0。
+- **排序欄補 Z→A 與 Year (Oldest)**（使用者要求）：`#mt32Sort` 從 3 個選項變 5 個 —— `featured` / `title`（A-Z）/ `titleDesc`（Z-A）/ `year`（新→舊）/ `yearAsc`（舊→新），`filtered()` 各加一條分支。
+  - **關鍵坑：年份資料只有 33/512**（`mt32-games.js` 的 `y` 欄位，479 款是 `undefined`）。原本 `(a.y||0)-(b.y||0)` 會把沒年份的當成 0，排序「舊→新」時 479 款無年份的全部擠到最前面、看起來像壞掉。
+  - 正解：無年份一律視為 `Infinity`，且**兩個方向都排到最後** —— 先判 `ya===yb` 走名稱 tie-break，再判 `ya===Infinity` return 1、`yb===Infinity` return -1，最後才 `(ya-yb)*dir`。若直接把 `Infinity` 丟進 `*dir`，`dir=-1` 會讓無年份的跑到最前面。
+  - 驗證（`test-sort-stores.js`）：`titleDesc` 首筆 `Zool`、`yearAsc` 首筆 King's Quest IV（1988）、`year` 首筆 3D Lemmings（1995），中英選項標籤皆 5 個、`pageerror` 0。
 - **GOG / Steam 簡介評估（使用者提議）**：API 可抓（`https://catalog.gog.com/v1/catalog?query=like:<title>` 找 id → `https://api.gog.com/products/<id>?expand=description` 拿 HTML 描述；Steam `storesearch` + `appdetails?l=schinese` 拿中文）。但**不適合自動帶入**：GOG 以《Prince of Persia》為例商品名是 DOS 原版、desc 卻是 2008 remake 的 Elika 劇情；60 款缺 Wikipedia 條目的遊戲做嚴格同名比對只命中 2 款。改為在每張卡片附上 **GOG / Steam 搜尋連結**（`https://www.gog.com/en/games?query=...`、`https://store.steampowered.com/search/?term=...`，均已實測 200），讓玩家自行看商店介紹與截圖；簡介仍以 Wikipedia + 精選手寫中文為主。
+  - **後來整條拿掉（使用者：「Store info: GOG · Steam 拿掉好了，幾乎都很難 search 到」）**：搜尋連結命中率太低 —— 老 DOS 遊戲在 GOG 常常只有重製版或根本沒上架，按了只會看到一堆無關結果，比沒有連結更差。`card()` 的那段 `<div>` 連同 `stores` 這個 i18n key 一起刪（中英各一），`#mt32Grid` 內 `a[href*=gog.com]` / `a[href*=steampowered]` 實測皆 0。頁首的 `legal` 說明仍保留「正版可在 GOG 等平台購買」，因為那是敘述不是連結。卡片底部現在只剩「本地 → 網路 → 資訊」三顆按鈕。
+
+  - **第二輪去推估**（使用者：「能不推估就盡量別」）：59 款 estimated → **12 款**。
+    - **最有效來源**：`old-games.com/search/?s=<title>`（表單參數是 `s` 不是 `q`），結果列直接帶 `<em class="gen">1993</em>`，59 款查下來 **23 款精確命中 + 14 款人工審過的近似命中**（例如 `Gold of the Aztecs` → `The Gold of the Aztecs`、`Chess Maniac 5 Billion and One` → `National Lampoon's...`、`Origin FX` → `Origin FX Screensaver`）。
+    - 其他補充：`de.wikipedia` 查到 `Die Fugger II` 其實是 **1996**（不是推估的 1994）；`abware.net` 的字母索引補 5 款（`Jurassic Chess` 1994、`Micro! Deluxe` 1995、`The Mutanoid Word Challenge` 1992、`Zis the Adventure` 1995、`International Rugby Challenge` 1993）；`gamebase.otaku-dojo.com` + bangumi 查到 `瘋狂雙響炮` 1993；`PC Magazine` 1993 書評查到 `EA*Kids Theater` 1993；Kotaku 查到 `Tokio: Tokyo-to Dai 24-ku` 1992；CRPG Book 查到 `The Bard's Quest` 1994、`The Bard's Lore` 1/2 是 **late 90s**（原本推 1994 太早，改 1998）。
+    - **失效來源**：Wikimedia 多語 API（de/fr/ja/it/es/nl 各查一次）4 分鐘只處理 6 款、唯一命中還是假朋友（`Battle Europe` → `Tru Cru` 2007），已放棄；MobyGames 403、DBpedia maintenance、LaunchBox 無公開 API。`wiki-multilang.py` 保留但不再跑。
+    - **merge 腳本坑**：改完 `manual-years.json` 直接重跑 `merge-years.py` 會得到 `BY SOURCE {'curated': 512}` —— 因為它讀的是**已經補過年份的** `dist/mt32-games.js`，每款都像 curated。已改成讀改年份前的快照 `.workbuddy-ai/tmp/mt32-games-before-years.js`，重跑才會重新套用來源。
+    - 最終來源分佈：curated 33 / wikipedia-index 310 / pcgamingwiki-dos 45 / old-games 37 / manual 28 / title 13 / wikipedia-article 12 / dosgamesarchive 12 / abware 5 / **estimated 12** / 其他 7（dewiki、pcmag、gamebase、indienova、kotaku 各 1）。仍舊 512/512 有年份、非年份欄位差異 0。
+
+- **補齊 512 款發行年份**（使用者指定的 `List of PC games (A)–(Z)` 失效後改走其他來源）
+  - **使用者給的來源不夠**：27 頁「List of PC games」加起來只有 1702 筆，跟 512 款標題精確比對只中 **20 款（3.9%）** —— 那份清單是精選，不是完整索引。
+  - **真正有用的來源**：Wikipedia 的 **`Index of DOS games (0–9)/(A)–(Z)`**（注意是 Index 不是 List，且 `List of DOS games` 只是轉址頁）。27 頁共 **2423 款**，每列都有 `Released` 年份；精確比對直接命中 **310 款**。抓取時要 `urllib.parse.quote("Index_of_DOS_games_(0–9)")`，en-dash 沒編碼會 5 次重試全失敗。
+  - 其他來源：`pcgw-years.py` 抓 PCGamingWiki 的 `|release dates=` → `{{Infobox game/row/date|DOS|1990}}`，**直接取 DOS 那列**、不取其他平台，命中 45 款；`dga-scrape.py` 抓 dosgamesarchive.com 72 頁（1691 款）命中 12 款； Wikipedia 條目 infobox 命中 12 款。
+  - **Wikimedia API 會因為共用 IP 被 429**：8 workers 併發打 `en.wikipedia.org/w/api.php` 直接吃到 `x-envoy-ratelimited`，大量重試讓 512 款跑了 25 分鐘才 175 款。改成單執行緒 + 0.6 秒延遲抓 27 個 wiki 頁，1.5 分鐘就完成。DBpedia 當日顯示 maintenance，MobyGames 403 Cloudflare，LaunchBox 無公開 API。
+  - **最後 100 款**：`difflib.get_close_matches` 高閾值人工審核救回 13 款（標題含年份的可直接取，如 `Balance (1993)`、`Xmas Demo 1992`、`Striker '95`）；其餘寫在 `manual-years.json`，用 `manual` / `estimated` 標記來源，**不要混充已驗證**。
+  - **注意假朋友**：`King's Quest I: Quest for the Crown` 模糊匹配到 Wikipedia 的 1984 原始版，但 catalog 指的是 1990 VGA 重製版；`Space Quest I` 同理（1986 → 1991）。`Golden Eagle` 匹配到 `Golden Axe`、`Tony La Russa Baseball II` 匹配到第 3 代，都已駁回。
+  - `merge-years.py` 優先序：`curated`（原有 33 款，永不覆蓋）→ wikipedia-index → pcgamingwiki-dos → wikipedia-article → pcgamingwiki-any → DGA → wikipedia-pc-list → manual/estimated，產出 `mt32-years.json`。
+  - `gen_mt32_js.py` 讀 `mt32-years.json`，只在 `FEATURED` 沒給年份時補 `y`。驗證：512/512 有年份、`curated` 33 款完全沒變、比對新舊 JSON 除 `y` 外差異為 0、`node --check` 通過、瀏覽器 `yearAsc` 首筆 1979 / `year` 首筆 2016、`pageerror` 0。
+
+#### 外部來源擴充：23 → 137 款（使用者：「你再掃掃網路的 mt32 dos 包，可直接匯入的…只是你要轉換成英文」）
+
+使用者要求把 `C:\dev\chinese-dos-games-web`（1898 款）再掃一遍，只留「真的能直接匯入」的，且卡片名稱要英文。做法分四步，全程可重跑：
+
+1. **配對**（`.workbuddy-ai/tmp/resolve-pairs.js`）
+   - 手寫 149 組 `[catalog 標題, 中文庫名]` 對照，再用 `byName` 反查 identifier。
+   - **坑**：`games.json` 的 key 是**簡體** identifier（`国王密使1皇冠探求`），但對照表寫的是繁體 → `byName` 必須同時索引 `zh-Hant` / `zh-Hans` / `id` 三個 key，否則一半查不到。
+   - **坑**：`SimCity 2000` 在庫裡是 `模擬城市 2000`（**有空格**），名稱比對要做 normalize。
+   - 輸出 `pairs.json`（149 筆）。
+2. **遠端結構驗證**（`dump-names.py` + `analyze-zips.py`）
+   - 不下載整個 zip：用 `curl -r -<bytes>` 抓尾端 1.5–4 MB，掃 `PK\x01\x02`（central directory）取檔名、`PK\x05\x06`（EOCD）確認 CD 完整；檔名在 offset+46、長度 +28（2B LE）、extra 長度 +30，用 `cp437` 解碼（中文檔名會亂碼，但不影響英文 exe 比對）。結果快取在 `zipnames.json.gz`，支援續抓。
+   - **坑**：`urllib` 對 worker 代理會拿到 403（`curl` 正常）→ 一律用 `subprocess.run(['curl', ...])`。
+   - **坑**：宣告的 `executable` 常沒有副檔名（`kq6` / `prince` / `bacon`），實際是 `kq6.bat` / `prince.exe`。比對規則改成「先找完全同名，再找主檔名相同且副檔名 ∈ {exe, com, bat}」，誤判從 39 款降到 0。
+   - 149/149 全部 `ok`。
+3. **實際啟動煙霧測試**（`smoke5.js`，Playwright）
+   - 每款**獨立 `browser.newContext()`**（共用 page 會殘留前一款的 canvas）。
+   - 必須 `headless:false` + `--disable-backgrounding-occluded-windows` / `--disable-renderer-backgrounding` / `--disable-features=CalculateNativeWinOcclusion`，否則 rAF 被節流到 1 fps，遊戲永遠停在開頭。
+   - **關鍵等待**：`waitForFunction(() => window.MT32Catalog && window.myApp && window.Module && window.Module.FS)` 之後才能 `playRemote()`；太早呼叫會讓 `Module.FS.mkdir` 拋錯、被 `alert()` 吞掉，看起來像「沒反應」。同時掛 `page.on('dialog')` 攔截。
+   - 截圖裁 `#canvas` 的 `boundingBox()`，在頁內用 `Image` + `canvas` 算像素統計。判定：`colors<=3 && dark>0.97` → BLACK；`colors<=26 && dark>0.9` → TEXT（DOS 文字模式 16 色，門檻不能設 6）；其餘 GAME。
+   - 149 款跑完：GAME 99、TEXT/BLACK 50；50 張縮圖總覽目視後，39 款其實正常（只是標題畫面字多、或開頭 logo 黑底），**真正開不起來 12 款**（見下）。
+   - **坑**：很多「黑畫面」只是載入慢 —— `waxworks`、`protostar`、`heart-of-china`、`willy-beamish`、`rise-of-the-dragon` 都要 30–45 秒才出標題（`smoke4.js` 是 45 秒 + 按 Enter 複驗版）。
+   - **坑**：`smoke.js` 第一版全程 GAME 是假陽性 —— 原因是上面的「共用 page + `Module.FS` 未就緒」兩個 bug 疊加，畫面其實一直是 DOS Wasm X 首頁（`dark:0.853, bright:0.139, colors:372` 這組數字一模一樣就是線索）。
+   - **坑**：`page.evaluate(statsOf(), b64)` 不能把參數塞在函式字串裡，要寫 `page.evaluate(async (data) => {...}, b64)`。
+4. **產出**（`gen_sources2.py`）
+   - 合併 `pairs.json` + `analysis.json`，排除 `drop-ids.json` 的 12 款 → **137 款**。
+   - 欄位改為 `en`（英文標題）+ `zh`（繁體庫名）雙欄，取代舊的單一 `name`（原本存的是中文，英文模式會露中文）。
+   - `OVERRIDE` 表處理特殊 exe：`death-gate → dgate/dgate.exe`（子目錄，靠 `src.dir`）、`hook → roland.bat`。
+   - `mt32-catalog.js` 的 `playRemote()` 新增 `src.dir` 支援：`launch = 'cd ' + src.dir + ';' + exe`。目前 137 款都沒有子目錄（唯一需要的 death-gate 已排除），此欄位保留給未來。
+   - 總量 798.7 MB、平均 5.83 MB；全部 `cat` 為 `native`。
+   - **UI 驗證**（`test-sources-138.js`，實際載入 `dist/index.html`）：EN 模式下 512 張卡片全部渲染、`button[onclick*=playRemote]` 正好 **137** 個（與 `MT32_SOURCES` 數量一致）、卡片標題零 CJK 殘留、`pageerror` 0；搜尋 `Might and Magic` 5 張中 4 張有網路鈕、`Carmen Sandiego` 4/4、`Leisure Suit` 5/5。
+   - **簡體字複驗**：`occtool/scan3.js` 掃 `dist/` 回報 `DISTINCT SIMPLIFIED CHARS: 0`（`zh` 欄位取自 `games.json` 的 `zh-Hant`，本來就是繁體）。
+   - **`dist/mt32-hints.js` 沒動**：仍是原本 23 款的 MT-32 相容性分級。其中 4 款（`star-wars-x-wing`、`wing-commander-academy`、`ultima-vii-the-black-gate`、`might-and-magic-iii-isles-of-terra`）已被排除、變成孤兒資料，但 `hintHtml(g)` 只在有 `src` 時才呼叫，不會顯示也不會報錯；留著是為了日後若重新收錄可無縫還原。新增的 114 款沒有 VOGONS 實測備註，**刻意不猜**，卡片就不顯示色條。
+5. **排除清單與原因**（`.workbuddy-ai/tmp/drop-ids.json`）—— 測過真的開不起來：
+   - 需 CD-ROM：`crusade`、`star-wars-x-wing`、`death-gate`、`the-hunt-for-red-october-1990`
+   - EMS/XMS 檢查不過：`ultima-vii-the-black-gate`、`ultima-vii-part-two-serpent-isle`、`jagged-alliance-deadly-games`
+   - 缺檔／跑 installer／全黑：`warlords-ii-deluxe`（跑 install）、`z`（找不到 `mane.lbm`）、`wing-commander-academy`（找不到檔案）、`wrath-of-the-demon`（全黑）、`might-and-magic-iii-isles-of-terra`（全黑，見下）
+6. **兩款一度待決的複驗結果**（`smoke6.js` 換 exe、`smoke7.js` 拉到 110 秒）
+   - `jurassic-park`：`jp.exe` 正常（SPRITES 工作人員字幕），保留。原本被判黑只是 17 秒不夠。
+   - `might-and-magic-iii-isles-of-terra`：三個入口全失敗 → **排除**。`play.bat` 內容是 `mark 10 >nul / mm3a / mm3b`（`mark` 是記憶體標記 TSR）；`mm3a.exe`（7 KB 前置載入器）與 `mm3b.exe`（278 KB 主程式）單獨跑，畫面都凍在初始 `xcopy D: C:\MIGHTA /I /E` 那幀（`dark:0.897, colors:11` 四次取樣完全不變）；`play.bat` 則是 `cls` 後純黑（`dark:1, colors:1`，90 秒那次 7 色只是游標閃爍）。判定為在模擬器內無法啟動。
+   - **教訓**：`colors<=3 && dark>0.97` 判 BLACK 會把「凍住的文字畫面」和「還沒開始載入」混在一起 —— 連續多次取樣數字**完全相同**才是「卡死」，數字會變才是「載入慢」。
 
 - **MT-32 音樂斷斷續續（根因：取樣率不匹配）**：使用者回報 MT-32 播放「音樂有點斷斷續續、不夠流暢」。追查後找到兩個真實缺陷。
   - **主因**：`initAudio()` 用 `new AudioContext({ sampleRate: 48000 })`，但 Emscripten SDL 開音訊裝置時實際拿到 **44100**，`mixer.cpp:1272` 的 `mixer.freq=(unsigned int)obtained.freq` 又把設定值覆蓋成 44100。於是 SDL 那層 callback 每秒只生產 **88,200** 個取樣，專案的 ScriptProcessor 卻每秒要 **96,000** 個 → 環形緩衝區每秒被掏空 **8.16%**，大約每 1.2 秒必定 underrun 一次。改成 `sampleRate: 44100` 後生產/消費完全對齊。

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" shape-rendering="geometricPrecision">
+  <!-- DOS Wasm X: a phosphor DOS prompt above a small MT-32/MIDI keyboard,
+       with an amber synth waveform on the CRT's top line. -->
+  <rect width="64" height="64" rx="13" fill="#0b0f14"/>
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="#07160f" stroke="#1f6f43" stroke-width="2"/>
+
+  <!-- LCD / synth waveform (kept simple so it survives a 16px downscale) -->
+  <path d="M11 14 L19 14 L23 10 L27 18 L32 12 L37 18 L41 14 L53 14"
+        fill="none" stroke="#fbbf24" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- DOS prompt chevron -->
+  <path d="M19 23 L34 32 L19 41" fill="none" stroke="#4ade80" stroke-width="7"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- caret -->
+  <rect x="39" y="22" width="7" height="20" rx="1" fill="#22d3ee"/>
+
+  <!-- MIDI keyboard: white keys -->
+  <g fill="#a7f3d0">
+    <rect x="10" y="44" width="9" height="12" rx="1"/>
+    <rect x="20" y="44" width="9" height="12" rx="1"/>
+    <rect x="30" y="44" width="9" height="12" rx="1"/>
+    <rect x="40" y="44" width="9" height="12" rx="1"/>
+    <rect x="50" y="44" width="9" height="12" rx="1"/>
+  </g>
+  <!-- black keys -->
+  <g fill="#065f46">
+    <rect x="18" y="44" width="5" height="8" rx="1"/>
+    <rect x="38" y="44" width="5" height="8" rx="1"/>
+  </g>
+</svg>

@@ -1,2 +1,5 @@
-dist/MT32_CONTROL.ROM
-dist/MT32_PCM.ROM
+# MT-32 ROM images are copyrighted and must never be committed.
+# run.bat downloads them at runtime (see README); they end up in dist/,
+# and some local setups keep a copy under code/ as well.
+MT32_*.ROM
+MT32_*.rom
