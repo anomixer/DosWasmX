@@ -56,10 +56,9 @@ class MyClass {
         this.autoKeyboard = false;
         this.autoKeyboardTimer = 0;
         this.autoKeyboardInterval = 48 * 180; //three minutes (audioprocessrecurring gets called 48 times a second)
-        this.lastCalledTime = new Date();
         this.fpscounter = 0;
         this.currentfps = 0;
-        this.fpsInterval = 1000 / 60;
+        this.fpsWindowStart = 0; // start of the current FPS window
         this.then = Date.now();
         this.hardDiskFallbackFromFloppy = false;
         this.ranWindowsSetup = false;
@@ -998,6 +997,21 @@ class MyClass {
         //cpu override
         responseText = responseText.replace("cycles=auto", "cycles=" + this.rivetsData.cpu);
 
+        // Per-game DOS memory override. Ultima VII ships its own Voodoo Memory
+        // Manager and refuses to start while an expanded memory manager is
+        // present ("Please remove your expanded memory manager"), so the
+        // catalog can ask for ems=false before the config is written.
+        var mem = this.configuration.mem;
+        if (mem) {
+            var extra = [];
+            if (mem.ems === false) extra.push('ems=false');
+            if (mem.umb === false) extra.push('umb=false');
+            if (mem.ems === true) extra.push('ems=true');
+            if (extra.length) {
+                responseText = responseText.replace('[dos]', '[dos]\n' + extra.join('\n'));
+            }
+        }
+
         // console.log(responseText);
         Module.FS.writeFile('dosbox.conf', responseText);
 
@@ -1012,9 +1026,16 @@ class MyClass {
         this.loadFloppyDisk = Module.cwrap('neil_load_floppy', null, ['string']);
         this.sendDosCommands = Module.cwrap('neil_send_dos_commands', null, ['string']);
         this.sendMouseMovement = Module.cwrap('neil_send_mouse_movement', null, ['number', 'number']);
+        this.joystickEnable = Module.cwrap('neil_joystick_enable', null, ['number']);
+        this.joystickState = Module.cwrap('neil_joystick_state', null, ['number', 'number', 'number']);
         this.sendDosControls = Module.cwrap('neil_send_dos_controls', null,
             ['string', 'string', 'string', 'array', 'number']); //arrays are always unsigned byte arrays
         this.getMt32LcdMessage = Module.cwrap('neil_get_mt32_lcd_message', 'string', []);
+
+        // now that neil_joystick_* exists, hand the gameport over to the saved
+        // mode (numpad / gamepad) or leave it disabled
+        const joy = this.rivetsData.inputController;
+        if (joy) this.setJoystickMode(joy.JoystickMode);
 
         Module.callMain();
         this.configureEmulator();
@@ -1156,8 +1177,18 @@ class MyClass {
             this.gainNode.gain.value = 1;
             this.gainNode.connect(this.audioContext.destination);
 
-            //point at where the emulator is storing the audio buffer
-            this.audioBufferResampled = new Int16Array(Module.HEAP16.buffer, Module._neilGetSoundBufferResampledAddress(), 64000);
+            // The heap views are attached asynchronously. Run() can be reached
+            // before Module.HEAP16 exists (the catalog's playRemote path calls
+            // Run() as soon as the page loads), and touching .buffer then threw,
+            // which aborted the rest of initAudio() and left the page silent for
+            // every online-imported game. Build the view lazily in
+            // AudioProcessRecurring() instead; only the graph is set up here.
+            this.audioBufferResampled = null;
+            this.lastHeapLength = 0;
+            if (Module.HEAP16 && Module._neilGetSoundBufferResampledAddress) {
+                this.audioBufferResampled = new Int16Array(Module.HEAP16.buffer, Module._neilGetSoundBufferResampledAddress(), 64000);
+                this.lastHeapLength = Module.HEAPU8 ? Module.HEAPU8.length : 0;
+            }
 
             this.audioWritePosition = 0;
             this.audioReadPosition = 0;
@@ -1197,8 +1228,15 @@ class MyClass {
             this.tickAutoKeyboard();
         }
 
+        // The wasm heap views may not exist yet when the first callback fires,
+        // and they are recreated whenever the heap grows. Rebuild the typed
+        // array here rather than in initAudio(), so a late heap never leaves
+        // the page permanently silent. Emit silence until it is ready.
+        if (!Module.HEAPU8 || !Module.HEAP16 || !Module._neilGetSoundBufferResampledAddress) {
+            return;
+        }
         let heaplength = Module.HEAPU8.length;
-        if (this.lastHeapLength != heaplength) {
+        if (!this.audioBufferResampled || this.lastHeapLength != heaplength) {
             console.log('recreating audio buffer');
             this.audioBufferResampled = new Int16Array(Module.HEAP16.buffer, Module._neilGetSoundBufferResampledAddress(), 64000);
             this.lastHeapLength = heaplength;
@@ -1284,16 +1322,45 @@ class MyClass {
         this.audioBufferRemaining = rem;
     }
 
+    // Real FPS, counted where frames actually reach the canvas: every
+    // 'neil-update-frame' message from the emulator. The previous version of
+    // this function was never called from anywhere, which is why currentfps
+    // stayed 0 forever even while the emulator was drawing at full speed.
     countFPS() {
+        if (this.fpsWindowStart === 0) this.fpsWindowStart = performance.now();
         this.fpscounter++;
-        let delta = (new Date().getTime() - this.lastCalledTime.getTime()) / 1000;
-        if (delta > 1) {
-            this.currentfps = this.fpscounter;
-            this.fpscounter = 0;
-            this.lastCalledTime = new Date();
+    }
 
-            console.log(this.currentfps);
-        }
+    // One sampler, one source of truth. The emulator only pushes a frame when
+    // the screen actually changed, so a timer (not the frame callback) must
+    // close each window - otherwise a static DOS prompt would keep showing the
+    // last FPS reading forever.
+    startFpsSampler() {
+        if (this.fpsTimer) return;
+        this.fpscounter = 0;
+        this.currentfps = 0;
+        this.fpsWindowStart = performance.now();
+        this.fpsTimer = setInterval(() => {
+            const now = performance.now();
+            const elapsed = now - this.fpsWindowStart;
+            if (elapsed < 900) return;
+            this.currentfps = Math.round(this.fpscounter * 1000 / elapsed);
+            this.fpscounter = 0;
+            this.fpsWindowStart = now;
+            this.renderFPS();
+        }, 500);
+    }
+
+    renderFPS() {
+        const el = document.getElementById('fps-value');
+        if (!el) return;
+        const v = this.currentfps;
+        el.textContent = v;
+        // The emulator only pushes a frame when the screen actually changes, so
+        // 0 legitimately means "nothing is being redrawn" (a static menu, a DOS
+        // prompt) - keep that neutral grey instead of alarming red.
+        el.style.color = v === 0 ? '#888888'
+            : (v >= 30 ? '#00ff88' : (v >= 15 ? '#ffcc00' : '#ff5555'));
     }
 
     extractBaseName() {
@@ -1820,8 +1887,31 @@ class MyClass {
         Module._neil_toggle_onscreenkeyboard();
     }
 
+    // Joystick: 'none' | 'keyboard' (numpad) | 'gamepad'. The input controller
+    // owns the state; this is the UI entry point.
+    setJoystickMode(mode) {
+        const ic = this.rivetsData.inputController;
+        if (!ic) return 'none';
+        const applied = ic.setJoystickMode(mode);
+        const sel = document.getElementById('ddlJoystick');
+        if (sel) sel.value = applied;
+        return applied;
+    }
+
     toggleFPS() {
-        Module._neil_toggle_fps();
+        // _neil_toggle_fps only exists once the wasm runtime is up; the header
+        // badge should still work before that.
+        try { Module._neil_toggle_fps(); } catch (e) { }
+
+        // The in-emulator overlay only has room for the CPU cycle count, so the
+        // measured frame rate lives in the header instead. Both toggle together
+        // under "Performance Stats".
+        const badge = document.getElementById('fps-badge');
+        if (badge) {
+            const showing = badge.style.display === 'inline-flex';
+            badge.style.display = showing ? 'none' : 'inline-flex';
+            if (!showing) this.renderFPS();
+        }
     }
 
     exportModal() {
@@ -2715,6 +2805,7 @@ class MyClass {
             let rgbSource = new Uint8Array(
                 Module.HEAPU8.buffer, props.pointer, this.frameWidth * this.frameHeight * 4);
 
+            this.countFPS();
             myClass.updateCanvas(rgbSource);
             return;
         }
@@ -2723,11 +2814,17 @@ class MyClass {
 
     Run() {
         //create some directories we will need
-        Module.FS.mkdir('/uploaded');
-        Module.FS.mkdir('/res');
-        Module.FS.mkdir('/save');
+        // mkdir throws EEXIST on a second Run(), and an exception here used to
+        // abort initAudio() and leave the page silent.
+        var dirs = ['/uploaded', '/res', '/save'];
+        for (var i = 0; i < dirs.length; i++) {
+            try { Module.FS.mkdir(dirs[i]); } catch (e) { /* already exists */ }
+        }
 
         this.initAudio();
+
+        // fresh FPS window for this session
+        this.startFpsSampler();
 
         //canvas capture event
         if (!this.rivetsData.mobileMode) {
@@ -2792,6 +2889,7 @@ class MyClass {
 
     setupInputController() {
         this.rivetsData.inputController = new InputController();
+        this.rivetsData.inputController.setupJoystick();
     }
 }
 

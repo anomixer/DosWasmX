@@ -3,3 +3,10 @@
 # and some local setups keep a copy under code/ as well.
 MT32_*.ROM
 MT32_*.rom
+
+# build intermediates
+*.o
+code/files.txt
+
+# local agent scratch space: memory logs, throwaway test scripts, wasm backups
+.workbuddy-ai/

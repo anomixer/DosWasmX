@@ -361,6 +361,8 @@ main.js: $(FILES)
     '_neil_serialize', \
     '_neil_unserialize', \
     '_neil_get_mt32_lcd_message', \
+    '_neil_joystick_enable', \
+    '_neil_joystick_state', \
 	'_neilNormalMode', '_neilSpeedUp', '_neilSlowDown', '_neil_update_cpu']" \
 	-sERROR_ON_UNDEFINED_SYMBOLS=1 \
 	--profiling \

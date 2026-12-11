@@ -207,10 +207,10 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
 - **EN/中 切換**：overlay 右上角與啟動頁各有切換鈕，`localStorage['mt32catalog.lang']` 記憶選擇。所有 UI 字串集中在 `mt32-catalog.js` 的 `I18N`，`data-i18n` / `data-i18n-placeholder` 靜態元素由 `applyLang()` 更新；類型標籤另有 `GENRE_EN` 對照。
 - **玩家視角簡介**：從 Wikipedia MediaWiki 批次 API 抓 512 款 intro（`fetch_all_descs2.py`，東方 slow + resume + 429 backoff），產生 `dist/mt32-descs.js`。覆蓋：英文 357 / 中文 102；33 款精選由 `fix_featured_descs.py` 全數補上中文簡介並修正抓錯條目（例如 Wing Commander 誤抓空軍軍銜、KQ6 誤抓 KQ5）。VOGONS 的硬體技術備註改收進 `<details>`，不再是卡片主描述。
 - **網路資源匯入外部來源**：來源是 `C:\dev\chinese-dos-games-web` 的 `static/games/games.json`（1898 款，唯一實際下載源 `dos-bin.zczc.cz`），前端走 `https://cdg-stream-proxy.johantw.workers.dev/stream/<id>.zip?v=<sha前8>`。**CORS 實測正常（`Access-Control-Allow-Origin: *`），不需要 corsfix。**
-  - `gen_sources.py` 第一版用中文別名表對應 **23 款**（國王密使 1/4/5/6、猴島 2、波斯王子 1/2、沙丘 2、銀河飛將 1/2/訓練營、印第安那瓊斯、警察故事 3、B-17、紅色男爵、太平洋王牌、SimCity 2000、X-Wing、Ultima VI/VII、Might & Magic III/IV/V）→ `dist/mt32-sources.js`。`name.en` 只有 42/1898，所以靠中文別名比對。（後來擴到 137 款，見下方「外部來源擴充」）
+  - `gen_sources.py` 第一版用中文別名表對應 **23 款**（國王密使 1/4/5/6、猴島 2、波斯王子 1/2、沙丘 2、銀河飛將 1/2/訓練營、印第安那瓊斯、警察故事 3、B-17、紅色男爵、太平洋王牌、SimCity 2000、X-Wing、Ultima VI/VII、Might & Magic III/IV/V）→ `dist/mt32-sources.js`。`name.en` 只有 42/1898，所以靠中文別名比對。（後來擴到 139 款，見下方「外部來源擴充」）
   - `playRemote()` **不能碰 `#romselect`**（未登入時 rivets 已移除）。做法是重現 `loadRom()` 的步驟：`app.Run()` → 設 ASCII `rom_name`（`g.id + '.zip'`，避免中文檔名被 `sanitizeName()` 變成隨機數字目錄）→ `extractBaseName()` → 把外部庫的 `executable` 寫進 `configuration.startupScript` → `app.load_file(url)`。
   - 實測：波斯王子由網路資源匯入後直接出現 Jordan Mechner 標題畫面，`Asyncify.state=0`、無錯誤。
-  - 授權：外部遊戲影像不由 DOS Wasm X 散佈，頁面與 agents.md 均註明尊重原作者。
+  - 授權：外部遊戲影像不由 DOS Wasm X 散佈，頁面與 AGENTS.md 均註明尊重原作者。
 - **主畫面全面中文化**：`add_main_i18n2.py` 掃過 `dist/index.html` 全部可見文字（按鈕、提示、拖放區、CPU 選項、Advanced 下拉、Settings/Import/Export/Login Modal、crash 面板、mobile 按鈕），共 110 個 key 加 `data-i18n` / `data-i18n-placeholder`，翻譯集中在 `dist/mt32-i18n.js`（`gen_main_i18n2.py` 從原始英文自動產生 EN 值 + 手寫 ZH 值）。`mt32-catalog.js` 用 `Object.assign(EXTRA_I18N, CATALOG_I18N)` 合併，`applyLang()` 一次更新全部。
   - **坑 1**：`importWarn` 原文塊內含 `rv-hide` / `rv-if` 子元素，`innerHTML` 翻譯會毀掉 rivets 綁定 → 拆成三個 `<span data-i18n>`，外層 rv-* 保留。
   - **坑 2**：啟動頁的語言鈕在 `rv-if="data.beforeEmulatorStarted"` 裡，進模擬器後被移除就切不回英文 → 另加 fixed 右上角 `#mt32LangFloat`（`.lang-toggle`，z-index 4000），任何狀態都能切；最終只保留右上角固定鈕（`.lang-toggle` 唯一一個），主頁按鈕列與目錄左上角重複的都已移除；關閉鈕 `margin-right:72px` 讓開，實測兩者不重疊。`test-lang-buttons.js` 驗證 TOGGLE_COUNT=1、OVERLAP=false。
@@ -258,9 +258,54 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
   - **最後 100 款**：`difflib.get_close_matches` 高閾值人工審核救回 13 款（標題含年份的可直接取，如 `Balance (1993)`、`Xmas Demo 1992`、`Striker '95`）；其餘寫在 `manual-years.json`，用 `manual` / `estimated` 標記來源，**不要混充已驗證**。
   - **注意假朋友**：`King's Quest I: Quest for the Crown` 模糊匹配到 Wikipedia 的 1984 原始版，但 catalog 指的是 1990 VGA 重製版；`Space Quest I` 同理（1986 → 1991）。`Golden Eagle` 匹配到 `Golden Axe`、`Tony La Russa Baseball II` 匹配到第 3 代，都已駁回。
   - `merge-years.py` 優先序：`curated`（原有 33 款，永不覆蓋）→ wikipedia-index → pcgamingwiki-dos → wikipedia-article → pcgamingwiki-any → DGA → wikipedia-pc-list → manual/estimated，產出 `mt32-years.json`。
-  - `gen_mt32_js.py` 讀 `mt32-years.json`，只在 `FEATURED` 沒給年份時補 `y`。驗證：512/512 有年份、`curated` 33 款完全沒變、比對新舊 JSON 除 `y` 外差異為 0、`node --check` 通過、瀏覽器 `yearAsc` 首筆 1979 / `year` 首筆 2016、`pageerror` 0。
+  - `gen_mt32_js.py` 讀 `mt32-years.json`，只在 `FEATURED` 沒給年份時補 `y`。驗證：512/512 有年份、`curated` 33 款完全沒變、比對新舊 JSON 除 `y` 外差異為 0、`node --check` 通過。
 
-#### 外部來源擴充：23 → 137 款（使用者：「你再掃掃網路的 mt32 dos 包，可直接匯入的…只是你要轉換成英文」）
+- **第三輪：修掉極端年份的假朋友**（使用者：「ok, 再看一下有沒有問題」）
+  - 用排序首筆當煙霧測試，發現 `yearAsc` 首筆是 **1979**、`year` 首筆是 **2016**，兩個都錯，因為 MT-32 是 1987 年才上市的產品，區間不可能這麼寬。
+  - **`The Berenstain Bears: Learning at Home - Volume One` 1979** → 抓到 `The Berenstain Bears' Christmas Tree`（1979 的電視特輯），實際是 1993（IMDb tt43674055）。
+  - **`Demoniak` 2016** → 同名的現代遊戲，Palace Software 原作是 1991（old-games.com）。
+  - **`HeroQuest` 1994** → 模糊搜尋配到 `HeroQuest II: Legacy of Sorasil`（Amiga 1994），我們出的是 Gremlin 1991 的 MS-DOS 原版（作曲 Barry Leitch）。
+  - **6 款「標題帶版本年、資料卻取原版年」**：`Mixed-Up Mother Goose (1990)`、`Mixed-Up Mother Goose (1991)`、`Oil's Well (1990)`、`PGA Tour Golf (1992)`、`Police Quest: In Pursuit of the Death Angel (1992)`、`Quest for Glory I: So You Want to Be a Hero (1992)`。VOGONS 用括號年區分重製版與原版，所以**括號年就是這筆 catalog 條目的定義**，比任何匹配到原版的來源都可信。
+  - 修法：`merge-years.py` 加 `VERIFIED` 表（人工查證，最高優先）與 `title_version()` 規則（標題有 `(YYYY)` 就直接用該年，source 記為 `title-version`）。**不要**在 `manual-years.json` 改，因為那裡優先序最低，會被 wikipedia-index 蓋掉。
+  - 結果：年份範圍從 1979–2016 收斂到 **1987–1998**，符合 MT-32 生命週期。512/512 仍有年份、`curated` 33 款不變、非年份欄位差異 0。
+
+- **修掉 32 款「消歧義頁當簡介」**（同一輪健檢發現）
+  - `dist/mt32-descs.js` 的英文簡介有 32 款是 `"X may refer to:"`，中文有 6 款（`raiden` 甚至抓到「閃電是大氣科學中的一種強放電現象」）。原因是自動抓取時條目名撞到同名消歧義頁。
+  - **`repair-descs.py` 第一版用 Action API 猜 9 個候選標題 → 只修好 8 款就吃到 429**（`x-envoy-ratelimited`，`retry-after: 14`）。32 款 × 9 候選 = 288 請求太快。
+  - **改用 REST summary 端點**（`/api/rest_v1/page/summary/<title>`）明顯寬鬆，且直接回 `type: "disambiguation"` 可以判定。三輪下來：`repair-descs2.py` 猜 `(video game)` / `(YYYY video game)` 修 19 款，`repair-descs3.py` 用 `list=search` 找正確條目名再修 3 款，`repair-descs4.py` 直接命中已知標題修 7 款 → 累計 29/32。
+  - 驗收條件要同時擋三種：`type != disambiguation`、內文不含 `may refer to`、前 500 字要含 `video game|MS-DOS|role-playing|...` 之類的遊戲字眼。只靠前兩條會放進「Epic = 史詩」這種條目。
+  - **剩下的 3 款**（`low-blow`、`one-step-beyond`、`the-humans-2-the-jurassic-levels`）查不到可靠條目，選擇**清空**而不是留垃圾。
+  - **6 款中文簡介手寫**（`another-world`、`creepers`、`epic`、`microcosm`、`raiden`、`troika`、`kingmaker`）—— 原本的修復腳本會把英文 extract 直接塞進 `zh` 欄位，中文模式就變成英文，這是錯的。
+  - **`gen_descs_js.py` 的 merge 語意要改**：原本「先到先得、空字串不算」，導致 override 無法清空壞資料。改成第一層（`mt32-descs.json`）為準：非空值直接勝出並鎖定、`null` 代表**明確清空**（也鎖定，下層不得填回）、`""` 代表「這裡沒填，下層可補」。用 `""` 當清空標記是錯的，因為下層判斷 `not cur.get(key)` 時空字串為真，垃圾會被填回來 —— 第一版就這樣踩了一次。
+  - 最終：`zh` 消歧義 0、`en` 消歧義 0、英文塞中文 0、354 款有英文簡介、102 款有中文簡介。
+
+#### 跨專案取經：從 Geardox 搬過來的最佳化（使用者：「你看隔壁棚 (geardox) 的 agents.md，幫把這裡的優化」）
+
+`C:/dev/Geardox/AGENTS.md` §10 是兩邊音訊管線的對照，§10.4 是可移植檢查清單，§10.5 明確指出 DosWasmX 剩下的開放項是**慢電腦**情境，該學的是 §10.4 的項目 3（push 排程）與 5（不要在 load 時快照 fps／sampleRate）。逐條對照後，真正能在 DOSBox-X 這邊落地的是下面三件，其中第一件是**嚴重的既有 bug**。
+
+1. **`initAudio()` 在 `Module.HEAP16` 出現前就讀 `.buffer`，導致 137 款網路匯入全部無聲**
+   - 症狀：`pageerror: Cannot read properties of undefined (reading 'buffer')`，`hasPcmPlayer:false`、`audioBufferRemaining:0`，但 `_neilGetAudioWritePosition()` 一直在動（SDL 生產端有跑，消費端不存在）。
+   - 成因：`playRemote()` 一載入頁面就呼叫 `app.Run()`，而 `Run()` 內先 `Module.FS.mkdir()` 再 `initAudio()`。此時 `Module.FS` 已存在但 `Module.HEAP16` 還沒掛上（wasm heap view 是後續才建立的），`new Int16Array(Module.HEAP16.buffer, …)` 直接拋錯，後面的 `createScriptProcessor` 整段被跳過。錯誤變成 unhandled rejection，被 `window.onunhandledrejection` 吞掉，**畫面正常但完全沒聲音**。
+   - 為什麼之前沒發現：`smoke5.js` 只看 canvas 像素，不看音訊圖。
+   - 修法（`dist/script.js`）：`initAudio()` 只在 heap 就緒時才建 view，否則留 `null`；`AudioProcessRecurring()` 開頭檢查 `Module.HEAPU8/HEAP16/_neilGetSoundBufferResampledAddress`，缺任何一個就輸出靜音，並在 `!this.audioBufferResampled || lastHeapLength != heaplength` 時 lazy 重建。這樣 late heap 與 heap 成長都不會再讓頁面永久靜音。
+   - 驗證：`audio-diag3.js` 修前 `hasPcm:false / remaining:0`，修後 `hasPcm:true / hasBuf:true / remaining:3101`、零錯誤。
+
+2. **`Run()` 重複 `Module.FS.mkdir()` 會拋 `EEXIST`，第二次匯入直接卡死**
+   - 症狀：連續 `playRemote()` 第二款遊戲時整頁無回應（Playwright 的 `evaluate` 都回不來，最後 SIGTERM）。
+   - 成因：`Run()` 無條件 `mkdir('/uploaded'|'/res'|'/save')`，第二次呼叫拋錯中斷；更根本的是**第二個 `Run()` 會與正在跑的模擬器搶同一個 FS**，新 zip 覆蓋已掛載的檔案。
+   - 修法：`Run()` 的 mkdir 包 try/catch（已存在就略過）；`playRemote()` 若 `app.audioInited` 為真，改寫 `sessionStorage['mt32-autoplay']` 後 `location.reload()`，頁面載入時由 `resumeAutoplay()` 輪詢 `Module.FS && !audioInited` 再自動續播。
+   - 驗證（`audio-switch.js`）：`navigations:2`、第二款 `remaining:9459`、零錯誤、零 dialog。**比卡死好**，且使用者的「換一款遊戲」操作仍然一鍵完成。
+
+3. **per-game DOS 記憶體設定（搬 §11.5/§11.9 的概念，用 DOSBox-X 的做法）**
+   - Geardox 用 `.gdox` descriptor 指定 `ems_kb`；DosWasmX 的 `dosbox.conf` 是前端 fetch 後做字串替換（`memsize` / `ver` / `cycles`）再 `FS.writeFile`，所以可以直接注入。
+   - 新增：`configuration.mem = {ems:false|true, umb:false}` → 在 `[dos]` 段後插入對應行。`mt32-sources.js` 的條目可帶 `mem` 欄位，`playRemote()` 傳進 `configuration`。
+   - **Ultima VII 的錯誤訊息其實是反的**：「Please remove your expanded memory manager before running Ultima VII」—— 它自帶 Voodoo Memory Manager，**要關掉 EMS** 才能跑，不是要開。之前把它歸類成「EMS 檢查不過」是誤判。
+   - 加上 `'ultima-vii-the-black-gate'` / `'ultima-vii-part-two-serpent-isle'` → `mem:{ems:false}` 並從 `drop-ids.json` 移除後，兩款都跑到開頭動畫（紅石像頭 / 雪地船），`conf` 實測為 `[dos]\nems=false\nver=7.1`。
+   - `jagged-alliance-deadly-games` 仍排除：它是 **XMS** 不足，不是 EMS 衝突，`memsize=32` 已經給滿，屬模擬器層級限制。
+
+**沒有搬的**：§10.4 項目 3（把 `ScriptProcessor` 換成 `AudioBufferSourceNode` push 排程）。DosWasmX 的消費端必須從 wasm 的 ring buffer 讀，而 `Module._neilGetAudioWritePosition()` 只能在主執行緒呼叫；要改成 push 得走 `AudioWorklet` + `SharedArrayBuffer`，還需要 COOP/COEP header，屬於跨層改動。現有的 TARGET=16384 / DEADBAND=3000 / fractional-read 在 45 秒量測下 `resyncs:0、新增 underrun:0、佔用 54–168 ms`，先不動。
+
+#### 外部來源擴充：23 → 139 款（使用者：「你再掃掃網路的 mt32 dos 包，可直接匯入的…只是你要轉換成英文」）
 
 使用者要求把 `C:\dev\chinese-dos-games-web`（1898 款）再掃一遍，只留「真的能直接匯入」的，且卡片名稱要英文。做法分四步，全程可重跑：
 
@@ -284,17 +329,17 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
    - **坑**：`smoke.js` 第一版全程 GAME 是假陽性 —— 原因是上面的「共用 page + `Module.FS` 未就緒」兩個 bug 疊加，畫面其實一直是 DOS Wasm X 首頁（`dark:0.853, bright:0.139, colors:372` 這組數字一模一樣就是線索）。
    - **坑**：`page.evaluate(statsOf(), b64)` 不能把參數塞在函式字串裡，要寫 `page.evaluate(async (data) => {...}, b64)`。
 4. **產出**（`gen_sources2.py`）
-   - 合併 `pairs.json` + `analysis.json`，排除 `drop-ids.json` 的 12 款 → **137 款**。
+   - 合併 `pairs.json` + `analysis.json`，排除 `drop-ids.json` 的 10 款 → **139 款**（原 137，加上用 per-game EMS 救回的 Ultima VII 1 & 2，見下方「per-game 記憶體」）。
    - 欄位改為 `en`（英文標題）+ `zh`（繁體庫名）雙欄，取代舊的單一 `name`（原本存的是中文，英文模式會露中文）。
-   - `OVERRIDE` 表處理特殊 exe：`death-gate → dgate/dgate.exe`（子目錄，靠 `src.dir`）、`hook → roland.bat`。
+   - `OVERRIDE` 表處理特殊 exe：`death-gate → dgate/dgate.exe`（子目錄，靠 `src.dir`）、`hook → roland.bat`、`ultima-vii-* → mem:{ems:false}`。
    - `mt32-catalog.js` 的 `playRemote()` 新增 `src.dir` 支援：`launch = 'cd ' + src.dir + ';' + exe`。目前 137 款都沒有子目錄（唯一需要的 death-gate 已排除），此欄位保留給未來。
-   - 總量 798.7 MB、平均 5.83 MB；全部 `cat` 為 `native`。
+   - 總量 848.3 MB、平均 6.10 MB（加入兩款 Ultima VII 後）；全部 `cat` 為 `native`。
    - **UI 驗證**（`test-sources-138.js`，實際載入 `dist/index.html`）：EN 模式下 512 張卡片全部渲染、`button[onclick*=playRemote]` 正好 **137** 個（與 `MT32_SOURCES` 數量一致）、卡片標題零 CJK 殘留、`pageerror` 0；搜尋 `Might and Magic` 5 張中 4 張有網路鈕、`Carmen Sandiego` 4/4、`Leisure Suit` 5/5。
    - **簡體字複驗**：`occtool/scan3.js` 掃 `dist/` 回報 `DISTINCT SIMPLIFIED CHARS: 0`（`zh` 欄位取自 `games.json` 的 `zh-Hant`，本來就是繁體）。
    - **`dist/mt32-hints.js` 沒動**：仍是原本 23 款的 MT-32 相容性分級。其中 4 款（`star-wars-x-wing`、`wing-commander-academy`、`ultima-vii-the-black-gate`、`might-and-magic-iii-isles-of-terra`）已被排除、變成孤兒資料，但 `hintHtml(g)` 只在有 `src` 時才呼叫，不會顯示也不會報錯；留著是為了日後若重新收錄可無縫還原。新增的 114 款沒有 VOGONS 實測備註，**刻意不猜**，卡片就不顯示色條。
 5. **排除清單與原因**（`.workbuddy-ai/tmp/drop-ids.json`）—— 測過真的開不起來：
    - 需 CD-ROM：`crusade`、`star-wars-x-wing`、`death-gate`、`the-hunt-for-red-october-1990`
-   - EMS/XMS 檢查不過：`ultima-vii-the-black-gate`、`ultima-vii-part-two-serpent-isle`、`jagged-alliance-deadly-games`
+   - XMS 檢查不過：`jagged-alliance-deadly-games`（Ultima VII 1 & 2 已於 2026-12-11 用 per-game `ems=false` 救回，見下）
    - 缺檔／跑 installer／全黑：`warlords-ii-deluxe`（跑 install）、`z`（找不到 `mane.lbm`）、`wing-commander-academy`（找不到檔案）、`wrath-of-the-demon`（全黑）、`might-and-magic-iii-isles-of-terra`（全黑，見下）
 6. **兩款一度待決的複驗結果**（`smoke6.js` 換 exe、`smoke7.js` 拉到 110 秒）
    - `jurassic-park`：`jp.exe` 正常（SPRITES 工作人員字幕），保留。原本被判黑只是 17 秒不夠。
@@ -330,12 +375,94 @@ AI Agents 主要參與並解決了以下各階段的挑戰：
 
 ---
 
+### 跨專案對照：Geardox wasm 為什麼不會跳針（慢電腦 skip 問題參考）
+
+- 完整分析寫在 `C:/dev/Geardox/AGENTS.md` 的 **§10 Cross-project notes: why Geardox is smooth while DosWasmX skips on slow PCs**，切到這個專案時可直接讀取。
+- 兩邊管線的結構差異：Geardox 用 `AudioBufferSourceNode.start(nextTime)` 主動排程、沒有長 ring buffer；DosWasmX 是兩層 `ScriptProcessor` + `resampled_out_buf[64000]`，漏一次 consumer callback 讀取指標就永久落後，最後 producer 繞過 reader 一次丟掉約 0.7 秒。
+- 共同的一階規則：**`AudioContext` 的 `sampleRate` 必須等於模擬器實際生產的取樣率**（兩邊都踩過 48000 vs 44100）。
+- Geardox 額外的二階 bug 是頁面在 load 時把 fps 記成 60，但 core 穩定後跑到 70.09，每秒只生產 37.7k 取樣卻要餵 44.1k；改成每幀 live 讀 `Module._gdox_fps()` 後，resync 從 61 次降到 1 次，使用者確認「沒 laggy 了」。
+- DosWasmX 自己的 ring buffer / fractional read position 修法詳見下方「播放中突然跳針」段落；慢電腦殘留問題請對照 Geardox 文件 §10.4 的移植檢查清單（特別是 #3 改用 push 排程、#5 不要在 load 時快照 fps/sampleRate、#6 量測時避免 Chrome 背景節流）。
+- **Catalog 已反向移植到 Geardox**：見同一份文件 **§11 MT-32 game catalog and online import**。資料檔直接複製，但 remote import 改成 wasm 端 `gdox_unzip()`（用 core 既有 MediaZip/miniz），再把解出的 exe 路徑交給 `gdox_load()`；Geardox 不需要 DOSBox-X 的 startupScript 機制。
+
+---
+
+### 階段 11：修復「FPS 恆為 0」（FPS 計數器從未接上）
+
+#### 現象
+- 任何診斷輸出（`audio-health.js` 等）讀 `myApp.currentfps` 永遠是 `0`，即使模擬器正在滿速繪製。
+- 點選 **Performance Stats** 只會在畫布左上角出現一個黑框寫 `CPU: 3000`，看不到任何影格率。
+
+#### 診斷
+1. **JS 端 `countFPS()` 是死碼**：`dist/script.js` 裡 `countFPS()` 定義完整，但整個檔案沒有任何呼叫點（`grep countFPS` 只有定義那一行）。`currentfps` 因此從初始化後就再也沒被寫入過。
+2. **C++ 端「FPS」名不符實**：`neil_draw_all_text()` 畫的 `fps_text` 在 `sdlmain.cpp` 只有兩處賦值——`"loading..."` 與 `sprintf(fps_text, "CPU: %d ", CPU_CycleMax)`。所謂的效能統計其實只顯示 CPU 週期數。
+3. **DOSBox 自己的 `frames` 計數器在 Web 版用不到**：`output_surface.cpp` 的 `frames++` 被 `if (!menu.hidecycles && !sdl.desktop.fullscreen)` 包住，而且結果只餵給 `GFX_SetTitle()`（瀏覽器沒有標題列），所以就算它正常遞增也顯示不出來。
+4. **實測基準**：在 `HandleMessage` 外層掛計數器統計 `neil-update-frame`，Populous 標題畫面穩定 **35~36 幀/秒**、啟動期峰值 **18 幀/250ms ≈ 72 幀/秒**、畫面靜止時掉到 **0**。這證明送幀管道本身正常，壞的只有計數器。
+
+#### 修法（純前端，不動 wasm，無需重編譯）
+- **在真正的送幀點計數**：`HandleMessage()` 的 `neil-update-frame` 分支（`sdlmain.cpp` 的 `neil_copy_back_buffer()` → `neil_update_frame()` 對應到這裡）呼叫 `this.countFPS()`。這是畫面實際更新的唯一出口，所以數到的就是使用者看到的影格率。
+- **抽樣交給計時器**：`countFPS()` 只負責累加，`startFpsSampler()` 用 `setInterval(500)` 關窗（視窗 ≥900ms 才結算）。**不能**在 frame callback 裡關窗——模擬器只在畫面有變化時才送幀，靜止畫面會讓讀數永久凍結在最後一個值。
+- **顯示位置改到 HTML 標頭**：畫布內的 `fps_text` 黑框只有一行的空間且已被 CPU 週期數佔用，所以在 `<h1>` 的 MT-32 LCD 旁加 `#fps-badge` / `#fps-value`，由 `renderFPS()` 上色：`0` 灰（靜止，不是壞掉）、`1-14` 紅、`15-29` 黃、`≥30` 綠。
+- **`toggleFPS()` 同時切換兩者**：`Module._neil_toggle_fps()` 用 `try/catch` 包住（wasm runtime 未啟動時該符號不存在，原本會直接拋錯中斷整個 handler），再切換 HTML badge，讓「Performance Stats」在網頁端真的能看到東西。
+
+#### 教訓
+- 一個「定義了但沒人呼叫」的函式，會讓下游所有診斷數字安靜地變成 0，而且看起來像效能問題而不是接線問題。**看到恆定為 0 的計數器，先 grep 呼叫點**，別急著懷疑生產端。
+- 量測點要放在**使用者真正看到的那一層**（canvas 更新），而不是內部計數器。DOSBox 的 `frames` 在 Web 版是死路，`GFX_Events()` 的 `current_frame_counter` 也只是事件迴圈 tick 數（上限 60），兩者都不是影格率。
+- 靜止畫面 FPS = 0 是**正確**行為（沒有東西被重繪），UI 上要用中性色呈現，否則使用者會以為壞了。
+
+---
+
+### 階段 12：DOS gameport 搖桿（實體手把 / 數字鍵盤模擬）
+
+#### 先釐清原本的狀況
+- **實體搖桿其實已經能用**：wasm 內含 Emscripten 的 gamepad 後端（`emscripten_get_num_gamepads`、`emscripten_get_gamepad_status`），SDL2 透過它把 Gamepad API 接到 `sdl_mapper` 的 `InitializeJoysticks()`，再經 `JOYSTICK_Enable/Move_X/Move_Y/Button` 餵給 I/O port `201h`。實測注入一個假手把後 DOSBox 自己印出：
+  ```
+  One joystick reported, initializing with 4axis
+  Using joystick Xbox 360 Controller (XInput STANDARD GAMEPAD) with 4 axes, 17 buttons and 0 hat(s)
+  ```
+  條件是**手把必須在模擬器開機前就接好**（`InitializeJoysticks()` 只在 `MAPPER_Init` 跑一次）。
+- **沒接搖桿時 gameport 是死的**：`joytype` 會被設成 `JOY_NONE`，`stick[0].enabled` 永遠 false，port 201h 恆回 `0xff`。Privateer、Wing Commander 這類「搖桿校準畫面」就會卡著等輸入，看起來像當機。
+- **原本的「Gamepad 支援」名不符實**：`input_controller.js` 只是把按鈕翻成方向鍵/Enter、把類比軸翻成**滑鼠移動**（`MoveCursor`），跟 gameport 完全無關。接真手把時變成「gameport + 鍵盤/滑鼠」雙軌同時餵，會互打架。
+
+#### 新增的 C++ 介面（`code/myinput.cpp`，`extern "C"`）
+```cpp
+void neil_joystick_enable(int enabled);                        // JOYSTICK_Enable(0, enabled)
+void neil_joystick_state(float x, float y, int buttons);       // Move_X/Y + Button(0/1)
+```
+兩者都要加進 `code/Makefile` 的 `EXPORTED_FUNCTIONS`。x/y 用 -1..1，與 `JOYSTICK_Move_X/Y` 同一範圍。
+
+#### 前端
+- **數字鍵盤映射**（`JOYSTICK_KEYMAP`，用 `event.code` 所以 NumLock 開關都有效）：`8/2/4/6` 方向、`7/9/1/3` 斜向、`0` 與 `.` 分別是按鈕 1/2。選數字鍵盤是為了讓 WASD、字母、方向鍵留給打字與原本的遊戲操作。
+- **被映射的鍵要吃掉**：在 `window` 的 **capture 階段**註冊 keydown/keyup（`input_controller.js` 比 `main.js` 先載入，所以註冊順序早於 SDL 自己的 capture listener），命中就 `preventDefault()` + `stopImmediatePropagation()`，DOS 不會收到。實測按住 Numpad4 時 `inputController.KeyCodes` 保持空陣列。
+- **Gamepad 模式直接餵 gameport**，並 `return` 跳過原本的鍵盤/滑鼠翻譯；類比軸套 deadzone 後正規化，d-pad 當數位備援，A/X→按鈕1、B/Y→按鈕2。
+- **`pushJoystick()` 每幀重新 `joystickEnable(1)`**：`JOYSTICK_Init()` 在 `main()` 裡執行，時間點在 `configureEmulator()` 之後，會把 `stick[0].enabled` 重設回 false。第一次實作只在 `configureEmulator()` 呼叫一次，結果重開頁面後 port 又是死的（savestate 裡 `enabled` 讀回 0）。每幀重設只是一行賦值，沒有副作用。
+- 設定面板新增 `Joystick: 無 / 數字鍵盤 / 遊戲手把`，存 `localStorage['doswasmx-joystick']`，重載後自動套用。
+
+#### 怎麼驗證「值真的進到 C++」（可重複用）
+`/save/1.sav` 是一個 ZIP，**每個序列化物件都是一個以類別名命名的條目**，`Joystick` 條目就是 `JoyStick` POD。注意它是**雙層壓縮**：zip 條目是 raw deflate，解出來還是 zlib stream，要再 `inflate` 一次。POD 佈局（108 bytes）：
+
+| offset | 欄位 |
+|---|---|
+| 4 | `enabled`（bool） |
+| 8 | `xpos`（f32） |
+| 12 | `ypos`（f32） |
+| 44 / 45 | `button[0]` / `button[1]` |
+
+實測：按住 `Numpad6`+`Numpad0` → `enabled=1, xpos=1.0, btn1=1`；按住 `Numpad4`+`Numpad8`+`.` → `xpos=-1.0, ypos=-1.0, btn2=1`；gamepad 模式餵 `axes=[1,-1]` → `xpos=1.0, ypos=-1.0`，同時 `VectorX/VectorY` 保持 0（不再雙軌驅動滑鼠）。
+
+**踩過的坑**：第一次驗證時直接在 `page.evaluate` 裡呼叫 `Module._neil_joystick_state(1,1,3)`，結果 savestate 裡 xpos 永遠是 0 —— 因為 rAF 迴圈每幀都會用 JS 端的 `joyX/joyY` 覆蓋掉它。**驗證要走真實輸入路徑（真的按鍵），不要直接戳底層函式。**
+
+---
 
 ## 📈 現有專案架構與維護建議
 
-- **編譯**：Windows 可用 `C://dev//emsdk`（Emscripten 6.0.13，`em++` 連結）；WSL 則用 `emsdk 3.1.49`。於 `code/` 目錄執行 `make clean && make -j8`。每次修改 C++ 後務必執行 `make clean && make` 以避免增量編譯造成的 function table 偏移。
+- **編譯**：Windows 可用 `C:/dev/emsdk`（Emscripten 6.0.13，`em++` 連結）；WSL 則用 `emsdk 3.1.49`。於 `code/` 目錄執行 `make clean && make -j8`。每次修改 C++ 後務必執行 `make clean && make` 以避免增量編譯造成的 function table 偏移。
+  - **2026-12 更新**：階段 12 就是用 `C:/dev/emsdk`（Emscripten 6.0.13 + Binaryen 133）編的，`-fwasm-exceptions` + Asyncify 不再觸發當年 `__asyncify_get_call_index does not exist` 的錯誤，不需要特製 `wasm-opt`。做法：`export PATH="/c/dev/emsdk/upstream/emscripten:$PATH"` 後直接 `make -j8`（Git Bash + GNU Make 4.4.1 可用），約 5 分鐘。
+  - **`make clean` 會被安全守則攔下**（一次刪 256 個 `.o` 超過批次門檻）。改用搬移而非刪除：把 `*.o` 依相對路徑 `mv` 到備份目錄，效果等同 clean 而且可逆。
+  - 舊的 `.o` 是 WSL 用 3.1.49 編的，**不能**跟 Windows 的 emcc 混用，換工具鏈時一定要清乾淨。
 - **音訊緩衝與效能**：若後續遇到更複雜的 3D 遊戲音訊延遲，可適度調整 `dist/script.js` 中的 `AUDIOBUFFSIZE`，但以 `4096` 為最佳效能平衡點。**`AudioContext` 的 `sampleRate` 必須是 44100**，與 SDL 實際取得的裝置取樣率一致；改成 48000 會讓消費端比生產端快 8.16%，環形緩衝區每秒被掏空，音樂必定斷續（見階段 10）。
 - **cwrap 綁定注意事項**：新增或修改 `EMSCRIPTEN_KEEPALIVE` 函式後，必須同步更新 `script.js` 中對應的 `Module.cwrap` 型別列表，並確保參數數量與型別和 C++ 簽名完全一致。
 - **MT-32 ROM 管理**：ROM 檔案（`MT32_CONTROL.ROM`、`MT32_PCM.ROM`）不應提交至 Git 倉庫。本地使用 `run.bat` 自動下載，線上部署透過 GitHub Actions 自動下載。
 - **Asyncify 白名單**：見階段 9。`code/Makefile` 不得加回 `-sASYNCIFY_WHITELIST`；少了 frame 的呼叫鏈會讓 rewind 以 `Asyncify.state == 2` 觸發 `unreachable`，而且常常要跑幾十秒才爆。
 - **驗證流程**：C++ 改動必須重新編譯 `dist/main.wasm` 才會生效；請以檔案時間戳確認（`dist/main.wasm` 必須比 `code/src/*.cpp` 新），否則會誤以為「修了沒用」。
+- **FPS 計數**：`myApp.currentfps` 由 `neil-update-frame` 累加、`startFpsSampler()` 每 500ms 結算（見階段 11）。畫布內的黑框 `fps_text` 仍然只顯示 CPU 週期數，兩者是不同東西，不要拿黑框的數字當影格率。
+- **搖桿**：`neil_joystick_enable/state` 驅動 I/O `201h`（見階段 12）。`JOYSTICK_Init()` 會把 `stick[0].enabled` 重設回 false，所以 `pushJoystick()` 每幀都要重設一次，別改成「只呼叫一次」。

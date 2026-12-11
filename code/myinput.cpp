@@ -393,6 +393,7 @@ std::unordered_map<int, SDL_Scancode> keycodeToScancode = {
 
 
 #include <keyboard.h>
+#include <joystick.h>
 
 unsigned char dbp_keys_down[500];
 
@@ -709,6 +710,33 @@ void neil_event_loop()
 
 
 extern "C" {
+
+	// ---------------------------------------------------------------------
+	// DOS gameport joystick, driven from the browser.
+	//
+	// The port itself (hardware/joystick.cpp, I/O 201h) is normally fed by
+	// sdl_mapper from a physical stick. With no stick attached sdl_mapper
+	// leaves joytype == JOY_NONE and never calls JOYSTICK_Enable(), so the
+	// port reads 0xff forever and a game's joystick calibration screen just
+	// sits there waiting. These entry points let the front end feed the same
+	// port from a numpad mapping (or a Web Gamepad) instead.
+	// ---------------------------------------------------------------------
+	void neil_joystick_enable(int enabled)
+	{
+		JOYSTICK_Enable(0, enabled != 0);
+	}
+
+	void neil_joystick_state(float x, float y, int buttons)
+	{
+		// x/y use the same -1..1 range that JOYSTICK_Move_X/Y expects
+		if (x < -1.0f) x = -1.0f; else if (x > 1.0f) x = 1.0f;
+		if (y < -1.0f) y = -1.0f; else if (y > 1.0f) y = 1.0f;
+
+		JOYSTICK_Move_X(0, x);
+		JOYSTICK_Move_Y(0, y);
+		JOYSTICK_Button(0, 0, (buttons & 1) != 0);
+		JOYSTICK_Button(0, 1, (buttons & 2) != 0);
+	}
 
 	void neil_send_mouse_movement(int mouseX, int mouseY)
 	{

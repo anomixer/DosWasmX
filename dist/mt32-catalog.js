@@ -353,6 +353,17 @@
         var app = window.myApp;
         if (!app) { alert(t('notReady')); return; }
         if (!g || !src) return;
+
+        // A second Run() while the emulator is live fights the running instance:
+        // the new ZIP is written over the mounted one and the page stops
+        // responding. Reload first, then continue automatically, so switching
+        // games from the catalog always ends in a clean boot.
+        if (app.audioInited) {
+            try { sessionStorage.setItem('mt32-autoplay', id); } catch (e) { }
+            location.reload();
+            return;
+        }
+
         app.mt32Game = g;
         showBanner(g);
         close();
@@ -361,6 +372,9 @@
         // the same steps as myApp.loadRom() without relying on that element.
         setTimeout(function () {
             try {
+                // Run() touches Module.FS; calling it before the wasm runtime
+                // exists throws inside a dialog and nothing starts.
+                if (!window.Module || !window.Module.FS) { alert(t('notReady')); return; }
                 // Use an ASCII rom name so sanitizeName() produces a stable
                 // target directory instead of random digits for Chinese names.
                 var name = g.id + '.zip';
@@ -376,6 +390,9 @@
                 // launcher has to cd there first.
                 if (launch && src.dir) launch = 'cd ' + src.dir + ';' + launch;
                 app.configuration.startupScript = launch ? launch + ';' : '';
+                // Some titles need a different DOS memory layout; the value is
+                // baked into the generated dosbox.conf before the emulator runs.
+                app.configuration.mem = src.mem || null;
                 app.load_file(src.url);
             } catch (e) {
                 alert(String(e));
@@ -394,4 +411,21 @@
     };
 
     applyLang();
+
+    // Resume a game that was queued by playRemote() before its reload.
+    (function resumeAutoplay() {
+        var pending;
+        try { pending = sessionStorage.getItem('mt32-autoplay'); } catch (e) { return; }
+        if (!pending || !SOURCES[pending]) return;
+        try { sessionStorage.removeItem('mt32-autoplay'); } catch (e) { }
+        var tries = 0;
+        var timer = setInterval(function () {
+            if (window.Module && window.Module.FS && window.myApp && !window.myApp.audioInited) {
+                clearInterval(timer);
+                playRemote(pending);
+            } else if (++tries > 600) {
+                clearInterval(timer);
+            }
+        }, 200);
+    })();
 })();

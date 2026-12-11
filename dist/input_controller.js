@@ -51,6 +51,22 @@ class KeyMappings {
     }
 }
 
+// Numpad -> gameport joystick, used when JoystickMode === 'keyboard'.
+// The numpad is chosen so WASD, the letters and the arrow keys stay free for
+// typing; event.code is physical, so this works with NumLock on or off.
+const JOYSTICK_KEYMAP = {
+    Numpad8: { y: -1 },
+    Numpad2: { y: 1 },
+    Numpad4: { x: -1 },
+    Numpad6: { x: 1 },
+    Numpad7: { x: -1, y: -1 },
+    Numpad9: { x: 1, y: -1 },
+    Numpad1: { x: -1, y: 1 },
+    Numpad3: { x: 1, y: 1 },
+    Numpad0: { button: 1 },
+    NumpadDecimal: { button: 2 }
+};
+
 class InputController {
 
     constructor() {
@@ -95,6 +111,19 @@ class InputController {
         this.KeyMappings = this.defaultKeymappings();
 
         this.setGamePadButtons();
+
+        // DOS gameport joystick (see setupJoystick)
+        this.JoystickMode = 'none';     // 'none' | 'keyboard' | 'gamepad'
+        this.JoystickHeld = {};         // event.code -> true, keyboard mode only
+        this.joyX = 0;
+        this.joyY = 0;
+        this.joyButtons = 0;
+        this.JoystickPushed = false;
+        this.JoystickActive = false;
+        try {
+            const saved = localStorage.getItem('doswasmx-joystick');
+            if (saved === 'keyboard' || saved === 'gamepad') this.JoystickMode = saved;
+        } catch (e) { }
     }
 
     initNippleJS(){
@@ -547,6 +576,92 @@ class InputController {
         console.log("Gamepad connected at index %d: %s. %d buttons, %d axes.", e.gamepad.index, e.gamepad.id, e.gamepad.buttons.length, e.gamepad.axes.length);
     }
 
+    // -----------------------------------------------------------------------
+    // DOS gameport joystick
+    //
+    // The port itself (I/O 201h, hardware/joystick.cpp) is normally fed by
+    // sdl_mapper from a physical stick. With no stick attached sdl_mapper
+    // leaves joytype == JOY_NONE and never enables the port, so the port reads
+    // 0xff forever and a game's joystick calibration screen just sits there.
+    // The neil_joystick_* exports let us drive that same port from a numpad
+    // mapping (numpad keeps WASD and the letters free for typing) or straight
+    // from a Web Gamepad.
+    // -----------------------------------------------------------------------
+
+    setupJoystick() {
+        // Capture on window, before SDL installs its own capture-phase key
+        // handler, so a mapped numpad key can be swallowed instead of being
+        // typed into DOS.
+        window.addEventListener('keydown', this.joystickKey.bind(this, true), true);
+        window.addEventListener('keyup', this.joystickKey.bind(this, false), true);
+    }
+
+    setJoystickMode(mode) {
+        this.JoystickMode = (mode === 'keyboard' || mode === 'gamepad') ? mode : 'none';
+        this.JoystickHeld = {};
+        this.joyX = 0;
+        this.joyY = 0;
+        this.joyButtons = 0;
+        try { localStorage.setItem('doswasmx-joystick', this.JoystickMode); } catch (e) { }
+
+        // the wasm runtime (and therefore the export) only exists after boot
+        const app = window["myApp"];
+        if (app && app.joystickEnable) {
+            app.joystickEnable(this.JoystickMode === 'none' ? 0 : 1);
+        }
+        this.pushJoystick();
+        return this.JoystickMode;
+    }
+
+    joystickKey(isDown, event) {
+        if (this.JoystickMode !== 'keyboard') return;
+
+        const map = JOYSTICK_KEYMAP[event.code];
+        if (!map) return;
+
+        // mapped keys belong to the joystick, not to DOS
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (isDown) this.JoystickHeld[event.code] = true;
+        else delete this.JoystickHeld[event.code];
+
+        if (map.button !== undefined) {
+            if (isDown) this.joyButtons |= map.button;
+            else this.joyButtons &= ~map.button;
+        }
+        this.updateJoystickAxes();
+    }
+
+    updateJoystickAxes() {
+        // sum the held directions and clamp: pressing left+right cancels out,
+        // which is how a real stick behaves
+        let x = 0;
+        let y = 0;
+        for (const code in this.JoystickHeld) {
+            const map = JOYSTICK_KEYMAP[code];
+            if (!map) continue;
+            x += map.x || 0;
+            y += map.y || 0;
+        }
+        this.joyX = Math.max(-1, Math.min(1, x));
+        this.joyY = Math.max(-1, Math.min(1, y));
+    }
+
+    pushJoystick() {
+        const app = window["myApp"];
+        if (!app || !app.joystickState) return;
+        if (this.JoystickMode === 'none') return;
+
+        // JOYSTICK_Init() runs inside main() and sets both sticks back to
+        // disabled, which lands *after* configureEmulator() applied the saved
+        // mode. Re-asserting it here is a plain assignment on the C++ side and
+        // makes the port come up enabled whatever the init order was.
+        if (app.joystickEnable) app.joystickEnable(1);
+
+        app.joystickState(this.joyX, this.joyY, this.joyButtons);
+    }
+
     processGamepad() {
 
         // either mouse or joypad but not both
@@ -563,6 +678,13 @@ class InputController {
                     gp = gamepads[i];
             }
             if (gp) {
+                // In gamepad mode the pad feeds the DOS gameport directly and
+                // the key/mouse translation below is skipped - otherwise the
+                // same physical pad would also drive the mouse and arrow keys.
+                if (this.JoystickMode === 'gamepad') {
+                    this.readGamepadAsJoystick(gp);
+                    return;
+                }
                 for (let i = 0; i < gp.buttons.length; i++) {
                     if (this.DebugKeycodes) {
                         if (gp.buttons[i].pressed)
@@ -635,11 +757,41 @@ class InputController {
 
 
             }
+            else if (this.JoystickMode === 'gamepad') {
+                // pad unplugged while in gamepad mode: release the stick
+                this.joyX = 0;
+                this.joyY = 0;
+                this.joyButtons = 0;
+            }
         }
         catch (error) 
         { 
             console.log('an error', error)
         }
+    }
+
+    readGamepadAsJoystick(gp) {
+        const dead = 0.15;
+        const axis = v => {
+            if (Math.abs(v) < dead) return 0;
+            return v > 0 ? (v - dead) / (1 - dead) : (v + dead) / (1 - dead);
+        };
+
+        let x = axis(gp.axes[0] || 0);
+        let y = axis(gp.axes[1] || 0);
+
+        // d-pad as a digital fallback for pads without a usable left stick
+        const b = i => !!(gp.buttons[i] && gp.buttons[i].pressed);
+        if (b(14)) x = -1; else if (b(15)) x = 1;
+        if (b(12)) y = -1; else if (b(13)) y = 1;
+
+        let buttons = 0;
+        if (b(0) || b(2)) buttons |= 1;   // A / X -> DOS button 1
+        if (b(1) || b(3)) buttons |= 2;   // B / Y -> DOS button 2
+
+        this.joyX = x;
+        this.joyY = y;
+        this.joyButtons = buttons;
     }
 
     sendKeyDownEvent(keyCode) {
@@ -818,6 +970,9 @@ class InputController {
 
     updateControls(){
         
+        // keep the gameport fed every frame (runs right after processGamepad)
+        this.pushJoystick();
+
         let mobileMode = this.manager ? true : false;
         let mobileString = '';
 
